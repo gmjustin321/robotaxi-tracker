@@ -1,0 +1,38 @@
+name: camprobe
+version: "1.0.0"
+config-version: 2
+profile: camprobe
+
+model-paths: ["models"]
+test-paths: ["tests"]
+target-path: "target"
+clean-targets: ["target", "dbt_packages"]
+
+# The rules the map uses, in one place. Change one here, run `dbt build`, compare.
+vars:
+  pass_cutoff: 0.9        # robotaxi score a vehicle needs to count as a sighting (the map's default cutoff)
+  map_cutoffs: [0.8, 0.9, 0.95]   # sightings and passes are built for each of the map's cutoff buttons
+  llm_trust_conf: 95      # Claude labels at or above this confidence are trusted when you haven't labeled the crop
+  zoox_cut: 0.35          # zoox_prob at or above this = Zoox, below = Waymo
+  pass_gap_minutes: 4     # sightings at one camera less than this apart are the same pass
+  night_start_hour: 18    # local hours 18:00-06:59 count as night
+  night_end_hour: 7
+  grid_cell_m: 400          # map density squares, about a quarter mile
+  context_radius_m: 805     # "nearby" for a camera: half a mile
+  footprint_cell_m: 805     # observed-area squares: half a mile
+  footprint_min_passes: 2   # passes for "occasional" (one alone could be a false match)
+  footprint_regular_passes: 10  # passes for "regular"
+  footprint_min_frames: 500   # frames needed to call a square "watched, not seen"
+  traffic_reprocess_hours: 3  # the traffic rollup re-adds this many recent hours each run
+
+models:
+  camprobe:
+    staging:
+      +schema: staging
+      +materialized: view
+    intermediate:
+      +schema: intermediate
+      +materialized: view
+    marts:
+      +schema: marts
+      +materialized: table

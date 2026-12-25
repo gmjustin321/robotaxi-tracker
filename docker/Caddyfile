@@ -1,0 +1,15 @@
+# Public front door for the map. Caddy gets and renews the HTTPS certificate (Let's Encrypt) by itself.
+{$SITE_DOMAIN} {
+	encode gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+	# the map's private pages stay private even if public mode were ever switched off
+	@private path /label* /api/queue* /api/label* /api/heading*
+	respond @private 404
+	reverse_proxy map:8780
+}

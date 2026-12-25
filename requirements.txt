@@ -1,0 +1,9 @@
+torch
+torchvision
+ultralytics
+open_clip_torch
+scikit-learn
+numpy
+pillow
+psycopg[binary]
+imageio-ffmpeg

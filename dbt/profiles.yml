@@ -1,0 +1,14 @@
+# Connection to the local camprobe database. The password comes from the PGPASSWORD Windows user setting
+# (run_dbt.ps1 loads it); it is never written in this file.
+camprobe:
+  target: dev
+  outputs:
+    dev:
+      type: postgres
+      host: "{{ env_var('PGHOST', 'localhost') }}"
+      port: 5432
+      user: postgres
+      password: "{{ env_var('PGPASSWORD') }}"
+      dbname: camprobe
+      schema: analytics
+      threads: 4

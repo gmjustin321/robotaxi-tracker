@@ -1,0 +1,21 @@
+# secrets and local settings
+.env
+# Python environments and caches
+.venv/
+.venv-dbt/
+__pycache__/
+*.pyc
+# model files: too big for GitHub, fetched by docker/download_models.sh
+yolo11s.pt
+weights/
+retrain_cache.npz
+# dbt build output
+dbt/target/
+dbt/logs/
+# camera photos and contact sheets (ordinary cars could show licence plates) and Wikimedia reference photos;
+# refs/*.csv keeps the list of reference photos with their authors and licences
+*.jpg
+*.jpeg
+*.png
+!docs/*.png
+!docs/*.jpg

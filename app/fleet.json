@@ -1,0 +1,20 @@
+{
+  "_about": "Published fleet sizes, for the map's leaderboard (activity per vehicle). Edit as new numbers come out; null = not published. Restart the map after editing.",
+  "Austin": {
+    "waymo":    {"vehicles": 300,  "as_of": "Apr 2026", "note": "Waymo's Austin fleet, per Axios",
+                 "url": "https://www.axios.com/local/austin/2026/04/28/waymo-austin-future-freeway"},
+    "zoox":     {"vehicles": null, "as_of": "Sep 2026", "note": "No Austin count published; about 100 company-wide",
+                 "url": "https://builtin.com/articles/what-is-zoox"},
+    "cybercab": {"vehicles": 1561, "as_of": "Dec 13, 2026", "note": "Cybercabs registered in Texas (state DMV records); not all are in service in Austin",
+                 "url": "https://www.basenor.com/blogs/news/tesla-austin-robotaxi-fleet-hits-2-295-with-335-cybercabs-added"},
+    "other":    {"vehicles": null, "as_of": "Apr 2026", "note": "Avride's Hyundai Ioniq 5s (Claude read AVRIDE on the doors); no Austin count published",
+                 "url": "https://www.autonomousvehicleinternational.com/news/robotaxis/avride-av-fleet-scales-to-200-cars.html"}
+  },
+  "SF": {
+    "waymo": {"vehicles": null, "as_of": "", "note": "No San Francisco count entered", "url": ""},
+    "zoox":  {"vehicles": null, "as_of": "", "note": "No San Francisco count entered", "url": ""}
+  },
+  "LA": {
+    "waymo": {"vehicles": null, "as_of": "", "note": "No Los Angeles count entered", "url": ""}
+  }
+}

@@ -1,0 +1,78 @@
+﻿# The whole robotaxi tracker on one machine: database, collector, dbt and the map.
+#   docker compose up -d --build        start (or update) everything
+#   docker compose logs -f collector    watch the collector
+#   docker compose down                 stop (data stays in the volumes)
+# Settings live in .env next to this file (copy .env.example). Passwords never go in this file.
+services:
+  db:
+    image: postgres:${POSTGRES_VERSION:-19}
+    environment:
+      POSTGRES_PASSWORD: ${PGPASSWORD:?set PGPASSWORD in .env}
+      POSTGRES_DB: camprobe
+    volumes: [pgdata:/var/lib/postgresql]   # Postgres 18+ keeps its data in a subfolder of this
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d camprobe"]
+      interval: 10s
+      retries: 10
+    restart: unless-stopped
+
+  collector:
+    build: .
+    image: camprobe:latest
+    environment:
+      PGPASSWORD: ${PGPASSWORD}
+      CAMPROBE_ONLY: ${CAMPROBE_ONLY:-}          # e.g. ATX- for Austin only
+      CAMPROBE_INTERVAL: ${CAMPROBE_INTERVAL:-180}
+      OMP_NUM_THREADS: ${CAMPROBE_THREADS:-4}     # CPU cores the models may use
+      # retention: a daily cleanup deletes old raw images and rows; summaries and robotaxi sightings stay forever
+      CAMPROBE_RETENTION: ${CAMPROBE_RETENTION:-1}
+      CAMPROBE_KEEP_SAMPLE_IMAGES_DAYS: ${CAMPROBE_KEEP_SAMPLE_IMAGES_DAYS:-30}
+      CAMPROBE_KEEP_MAYBE_IMAGES_DAYS: ${CAMPROBE_KEEP_MAYBE_IMAGES_DAYS:-90}
+      CAMPROBE_KEEP_FRAME_IMAGES_DAYS: ${CAMPROBE_KEEP_FRAME_IMAGES_DAYS:-30}
+      CAMPROBE_KEEP_ROWS_DAYS: ${CAMPROBE_KEEP_ROWS_DAYS:-90}
+      CAMPROBE_MIN_FREE_GB: ${CAMPROBE_MIN_FREE_GB:-5}       # below this, stop saving images (counting goes on)
+    volumes: [camdata:/data]
+    depends_on: {db: {condition: service_healthy}}
+    restart: unless-stopped
+
+  dbt:
+    build: {context: ., dockerfile: Dockerfile.dbt}
+    image: camprobe-dbt:latest
+    environment:
+      PGPASSWORD: ${PGPASSWORD}
+    depends_on: {db: {condition: service_healthy}}
+    restart: unless-stopped
+
+  map:
+    image: camprobe:latest
+    command: ["python", "-E", "app/server.py"]
+    environment:
+      CAMPROBE_APP_HOST: 0.0.0.0
+      CAMPROBE_READ_ONLY: ${CAMPROBE_READ_ONLY:-1}   # 1 = no labeling or heading edits (for a public server)
+      PGUSER: ${MAP_DB_USER:-postgres}               # camprobe_map = a user that can only read
+      PGPASSWORD: ${MAP_DB_PASSWORD:-${PGPASSWORD}}
+    # 127.0.0.1 = only reachable through an SSH tunnel or the caddy container; keep it that way when public
+    ports: ["${MAP_BIND:-127.0.0.1}:${MAP_PORT:-8780}:8780"]
+    volumes: [camdata:/data:ro]
+    depends_on: {db: {condition: service_healthy}, collector: {condition: service_started}}
+    restart: unless-stopped
+
+  # Public HTTPS front door, only with COMPOSE_PROFILES=public and SITE_DOMAIN set in .env.
+  caddy:
+    image: caddy:2
+    profiles: ["public"]
+    restart: unless-stopped
+    depends_on: [map]
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      SITE_DOMAIN: ${SITE_DOMAIN:-localhost}
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  pgdata:
+  camdata:
+  caddy_data:
+  caddy_config:

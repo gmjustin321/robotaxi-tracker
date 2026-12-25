@@ -1,0 +1,81 @@
+version: 2
+
+models:
+  - name: fct_robotaxi_sightings
+    description: One row per robotaxi sighting per score cutoff (0.8, 0.9, 0.95). The map's sighting lists read this.
+    columns:
+      - name: cutoff
+        tests: [not_null]
+      - name: detection_id
+        tests: [not_null]
+      - name: kind
+        tests:
+          - accepted_values: {values: ['waymo', 'zoox', 'cybercab', 'other']}
+  - name: fct_robotaxi_passes
+    description: >
+      One row per robotaxi pass per score cutoff. Grain = one robotaxi passing one camera. The map reads this;
+      filter cutoff = 0.9 for the default numbers.
+    columns:
+      - name: pass_key
+        description: cutoff + the detection that started the pass.
+        tests: [unique, not_null]
+      - name: pass_id
+        description: The detection that started the pass.
+        tests: [not_null]
+      - name: camera_id
+        tests:
+          - relationships: {to: ref('dim_cameras'), field: camera_id}
+      - name: kind
+        description: waymo, zoox, cybercab or other (Avride so far). Your label, else Claude at 95%+, else the scores.
+        tests:
+          - not_null
+          - accepted_values: {values: ['waymo', 'zoox', 'cybercab', 'other']}
+      - name: kind_source
+        tests:
+          - accepted_values: {values: ['human', 'llm', 'model']}
+  - name: dim_cameras
+    description: One row per camera with its location and collection totals.
+    columns:
+      - name: camera_id
+        tests: [unique, not_null]
+  - name: agg_camera_traffic_hourly
+    description: >
+      Frames and vehicles each camera saw, per UTC hour. Incremental and never fully rebuilt, so it keeps the
+      traffic history after the collector's retention job deletes raw frames older than 90 days.
+    columns:
+      - name: camera_id
+        tests: [not_null]
+      - name: hour_utc
+        tests: [not_null]
+  - name: agg_camera_hourly
+    description: One row per camera per local hour.
+  - name: agg_area_daily
+    description: One row per area per local day, with robotaxi share of moving traffic.
+  - name: fct_llm_vs_human
+    description: Crops labeled by both you and Claude, and whether Claude agreed.
+    columns:
+      - name: detection_id
+        tests: [unique]
+  - name: agg_density_grid
+    description: Census jobs and resident workers per square mile on ~0.25-mile grid squares around the Austin cameras.
+    columns:
+      - name: cell_id
+        tests: [unique, not_null]
+  - name: dim_camera_context
+    description: Each Austin camera's robotaxi passes next to the jobs and resident workers within half a mile.
+    columns:
+      - name: camera_id
+        tests:
+          - unique
+          - not_null
+          - relationships: {to: ref('dim_cameras'), field: camera_id}
+  - name: agg_company_footprint
+    description: >
+      Observed operating area: for each robotaxi company and half-mile square of Austin with a working camera,
+      whether our cameras have seen that company there (regular / occasional / once / watched / too_little_data).
+    columns:
+      - name: footprint_key
+        tests: [unique, not_null]
+      - name: status
+        tests:
+          - accepted_values: {values: ['regular', 'occasional', 'once', 'watched', 'too_little_data']}

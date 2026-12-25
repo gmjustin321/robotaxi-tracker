@@ -1,0 +1,13 @@
+# Same versions as the Windows .venv, for the Linux containers (x86 for testing on the PC, ARM on Oracle).
+torch==2.16.0
+torchvision==0.29.2
+ultralytics==8.4.249
+open_clip_torch==4.3.0
+timm==1.0.32
+scikit-learn==1.9.1
+numpy==2.4.6
+pillow==13.0.0
+psycopg[binary]==3.3.10
+imageio-ffmpeg==0.8.2
+requests==2.34.2
+anthropic==2.24.0

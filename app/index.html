@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Robotaxi pass counter</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  .viz-root {
+    color-scheme: light;
+    --surface-1: #ffffff; --surface-2: #f6f6f4; --border: #e2e2de;
+    --text-primary: #191919; --text-secondary: #666666;
+    --series-1: #257de0; --empty: #b4b4ae; --ring: #ffffff;
+    --good: #008a17; --critical: #ec4647;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) .viz-root {
+      color-scheme: dark;
+      --surface-1: #191919; --surface-2: #222222; --border: #333333;
+      --text-primary: #efefef; --text-secondary: #9c9c9c;
+      --series-1: #338ced; --empty: #5c5c5c; --ring: #191919;
+      --good: #0aac23; --critical: #eb6263;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .viz-root { display: grid; grid-template-columns: 380px 1fr; height: 100vh;
+    background: var(--surface-1); color: var(--text-primary); }
+  aside { overflow-y: auto; border-right: 1px solid var(--border); padding: 18px 18px 30px; }
+  h1 { font-size: 18px; margin: 0 0 2px; }
+  .sub { color: var(--text-secondary); font-size: 12px; margin-bottom: 14px; }
+  .filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .seg button { border: 0; background: transparent; color: var(--text-secondary); padding: 5px 9px;
+    font: inherit; font-size: 12px; cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--surface-2); color: var(--text-primary); font-weight: 600; }
+  .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 16px; }
+  .tile { background: var(--surface-2); border-radius: 10px; padding: 10px; }
+  .tile .v { font-size: 24px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .tile .l { font-size: 11px; color: var(--text-secondary); }
+  #t-last { font-size: 18px; line-height: 34px; white-space: nowrap; }
+  h2 { font-size: 13px; margin: 18px 0 6px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th { text-align: left; color: var(--text-secondary); font-weight: 500; padding: 4px 4px; border-bottom: 1px solid var(--border); }
+  td { padding: 5px 4px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  td.n { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+  tr.row { cursor: pointer; } tr.row:hover td { background: var(--surface-2); }
+  .muted { color: var(--text-secondary); }
+  #map { height: 100vh; background: var(--surface-2); }
+  .detail { margin-top: 6px; }
+  .detail .head { display: flex; justify-content: space-between; align-items: baseline; }
+  .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 8px; }
+  .card { background: var(--surface-2); border-radius: 8px; overflow: hidden; font-size: 11.5px; }
+  .card img { width: 100%; height: 120px; object-fit: contain; background: #000; display: block; }
+  .card .meta { padding: 5px 6px; }
+  .nophoto { height: 120px; display: flex; align-items: center; justify-content: center; background: var(--surface-1, #eee);
+             color: var(--text-secondary, #666); font-size: 11.5px; }
+  .card .btns { display: flex; gap: 4px; padding: 0 6px 6px; }
+  .card .btns button { flex: 1; font: inherit; font-size: 11px; padding: 3px; border-radius: 6px; cursor: pointer;
+    border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary); }
+  .card .btns button.on-av { border-color: var(--good); color: var(--good); font-weight: 600; }
+  .card .btns button.on-not { border-color: var(--critical); color: var(--critical); font-weight: 600; }
+  .heading { background: var(--surface-2); border-radius: 8px; padding: 8px; margin-top: 8px; }
+  .hbtns { display: flex; flex-wrap: wrap; gap: 4px; }
+  .hbtns button { font: inherit; font-size: 11.5px; padding: 3px 7px; border-radius: 6px; cursor: pointer;
+    border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary); }
+  .hbtns button[aria-pressed="true"] { border-color: var(--series-1); font-weight: 650; }
+  .legend { position: absolute; right: 12px; bottom: 22px; z-index: 500; background: var(--surface-1);
+    color: var(--text-primary); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 11.5px; }
+  .legend .r { display: flex; align-items: center; gap: 8px; margin: 3px 0; }
+  .dot { border-radius: 50%; background: var(--series-1); border: 2px solid var(--ring); display: inline-block; }
+  .note { font-size: 11.5px; color: var(--text-secondary); margin-top: 18px; }
+  .leaflet-tooltip { font: 12px/1.35 system-ui, sans-serif; }
+  .err { color: var(--critical); font-size: 12px; }
+  /* leaderboard */
+  #lb td.rank { width: 22px; color: var(--text-secondary); font-weight: 600; font-variant-numeric: tabular-nums; }
+  #lb tr.first td.rank { color: var(--text-primary); }
+  #lb .bar { height: 4px; border-radius: 2px; background: var(--series-1); margin-top: 3px; }
+  #lb .fleet { color: var(--text-secondary); text-decoration: none; border-bottom: 1px dotted var(--text-secondary); }
+  /* "Robotaxi spotted!" chat bubble over cameras with a pass in the last 5 minutes */
+  .spot { position: absolute; left: 0; bottom: 0; transform: translate(-50%, 0); pointer-events: auto; cursor: pointer; }
+  .spot .bub { position: relative; white-space: nowrap; background: var(--surface-1); color: var(--text-primary);
+    border: 2px solid var(--critical); border-radius: 10px; padding: 3px 8px 4px; font: 600 12px/1.3 system-ui, sans-serif;
+    box-shadow: 0 2px 6px rgba(0,0,0,.25); animation: bob 2.4s ease-in-out infinite; }
+  .spot .bub b { color: var(--critical); }
+  .spot .bub .when { font-weight: 400; color: var(--text-secondary); font-size: 11px; margin-left: 4px; }
+  .spot .bub::after, .spot .bub::before { content: ""; position: absolute; left: 50%; transform: translateX(-50%);
+    border-style: solid; border-color: transparent; }
+  .spot .bub::before { bottom: -9px; border-width: 9px 7px 0; border-top-color: var(--critical); }
+  .spot .bub::after { bottom: -6px; border-width: 7px 5px 0; border-top-color: var(--surface-1); }
+  .spot .cnt { display: inline-block; margin-left: 5px; padding: 0 6px; border-radius: 9px; background: var(--critical);
+    color: #fff; font-size: 11.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .spot .cnt.bump { animation: bump .45s cubic-bezier(.3,1.8,.6,1); }
+  @keyframes bump { from { transform: scale(1.8); } to { transform: scale(1); } }
+  .spot.new .bub { animation: pop .35s cubic-bezier(.3,1.6,.6,1) both, bob 2.4s ease-in-out .35s infinite; }
+  @keyframes pop { from { transform: scale(.3); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  @keyframes bob { 0%, 100% { translate: 0 0; } 50% { translate: 0 -3px; } }
+  @media (prefers-reduced-motion: reduce) { .spot .bub, .spot.new .bub, .spot .cnt.bump { animation: none; } }
+</style>
+</head>
+<body>
+<div class="viz-root">
+  <aside>
+    <h1 style="display:flex;justify-content:space-between;align-items:baseline">Robotaxi pass counter
+      <a href="/label" id="label-link" style="font-size:12px;font-weight:500;color:var(--series-1)">Label crops →</a></h1>
+    <div class="sub" id="sub">Loading…</div>
+    <div class="filters">
+      <div class="seg" id="f-area" role="group" aria-label="Area">
+        <button data-v="Austin" aria-pressed="true">Austin</button><button data-v="SF" aria-pressed="false">San Francisco</button><button data-v="LA" aria-pressed="false">Los Angeles</button>
+      </div>
+      <div class="seg" id="f-hours" role="group" aria-label="Time range">
+        <button data-v="1" aria-pressed="false">1 h</button><button data-v="24" aria-pressed="true">24 h</button><button data-v="168" aria-pressed="false">7 d</button><button data-v="0" aria-pressed="false">All</button>
+      </div>
+      <div class="seg" id="f-min" role="group" aria-label="Minimum AV score">
+        <button data-v="0.8" aria-pressed="false">score ≥ 0.8</button><button data-v="0.9" aria-pressed="true">≥ 0.9</button><button data-v="0.95" aria-pressed="false">≥ 0.95</button>
+      </div>
+      <div class="seg" id="f-kind" role="group" aria-label="Vehicle">
+        <button data-v="all" aria-pressed="true">All robotaxis</button><button data-v="waymo" aria-pressed="false">Waymo</button><button data-v="zoox" aria-pressed="false">Zoox</button><button data-v="cybercab" aria-pressed="false">Cybercab</button><button data-v="other" aria-pressed="false" title="Robotaxis that are none of the three, as labeled by you or confidently by the LLM">Other</button>
+      </div>
+      <div class="seg" id="f-layer" role="group" aria-label="Background layer">
+        <button data-v="none" aria-pressed="true">No background</button><button data-v="jobs" aria-pressed="false" title="Jobs located in each area (US Census, 2024)">Jobs</button><button data-v="residents" aria-pressed="false" title="Workers who live in each area (US Census, 2024)">Residents</button><button data-v="seen" aria-pressed="false" title="Where our cameras have seen the selected robotaxi company: an observed operating area">Where seen</button>
+      </div>
+    </div>
+    <div class="tiles">
+      <div class="tile"><div class="v" id="t-passes">–</div><div class="l"><span id="t-kind">robotaxi passes</span> <span id="t-cc"></span></div></div>
+      <div class="tile"><div class="v" id="t-share">–</div><div class="l" id="t-share-l">of moving vehicles seen were robotaxis</div></div>
+      <div class="tile"><div class="v" id="t-cams">–</div><div class="l">cameras with a pass</div></div>
+      <div class="tile"><div class="v" id="t-last">–</div><div class="l">last pass</div></div>
+    </div>
+    <h2>Leaderboard <span class="muted" id="lb-label"></span></h2>
+    <table id="lb"><thead><tr><th></th><th>Robotaxi</th><th style="text-align:right">Passes</th>
+      <th style="text-align:right" title="Published fleet size; hover a number for its source">Fleet</th>
+      <th style="text-align:right" title="Passes in this time range for every 100 vehicles in the fleet">Per 100 cars</th>
+      <th style="text-align:right">Cameras</th></tr></thead><tbody id="lb-rows"></tbody></table>
+    <div class="muted" id="lb-note" style="font-size:11px;margin-top:4px"></div>
+    <div id="detail"></div>
+    <h2>Streets by passes <span class="muted" id="area-label"></span></h2>
+    <table><thead><tr><th>Camera / street</th><th>ZIP</th><th style="text-align:right">Passes</th></tr></thead><tbody id="rows"></tbody></table>
+    <div class="note">
+      A <b>pass</b> is a vehicle scoring at or above the cutoff (or one you marked “AV”). Sightings at the same
+      camera less than 4 minutes apart count once. Scores are an automatic guess and include look-alikes; marking
+      sightings below makes the counts more accurate. Austin cameras are stills every 1–5 minutes, so a robotaxi
+      passing between snapshots is missed: counts are a lower bound.<br><br>
+      The <b>vehicle</b> filter splits robotaxis three ways. A vehicle is a Cybercab if its Cybercab shape score
+      beats its roof-sensor score; otherwise a second check decides Waymo or Zoox from its shape (a Waymo SUV or van
+      with a roof dome, or Zoox's boxy pod). On reference photos it was right 87 times in 90, and about 85% of the
+      time once they were shrunk and darkened to look like camera crops.<br><br>
+      <b>Cybercabs</b> have no roof sensors, so they get their own score from their shape; the score shown is
+      whichever is higher. Tesla's Model Y robotaxis look like any private Model Y from a traffic camera and
+      are <b>not counted</b>. The share is passes divided by moving vehicles the cameras saw in the same time
+      range; it is rough, since a parked or slow car can be seen more than once.<br><br>
+      <b>Direction</b> comes from video where a camera has it (the car is followed for 0.6 s), otherwise from which
+      way the car faces in the photo: front = coming toward the camera, back = driving away. Facing is a guess, and
+      it doesn't work on Zoox vehicles, which have no front or back. Set which way a camera looks to see
+      north/south/east/west; the thin line on the map shows it.
+    </div>
+  </aside>
+  <div style="position:relative">
+    <div id="map"></div>
+    <div class="legend" id="legend"></div>
+    <div class="legend" id="dlegend" style="bottom:auto;top:12px;display:none"></div>
+  </div>
+</div>
+<script>
+const AREAS = { Austin: [[30.21, -97.79], [30.33, -97.69]], SF: [[37.70, -122.52], [37.83, -122.35]], LA: [[33.94, -118.52], [34.11, -118.23]] };
+const state = { area: "Austin", hours: "24", min: "0.9", kind: "all", layer: "none", selected: null, data: null };
+const KIND_NAME = { all: "robotaxi", waymo: "Waymo", zoox: "Zoox", cybercab: "Cybercab", other: "Other robotaxi" };
+// "(60 Waymo · 9 Zoox · 2 Cybercab)": the split of a set of passes, leaving out kinds with none
+const split = o => { const p = ["waymo", "zoox", "cybercab", "other"].filter(k => o[k]).map(k => `${o[k]} ${KIND_NAME[k]}`);
+  return p.length ? `(${p.join(" · ")})` : ""; };
+const query = () => `hours=${state.hours}&min=${state.min}&kind=${state.kind}`;
+const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+const css = n => getComputedStyle(document.querySelector(".viz-root")).getPropertyValue(n).trim();
+const map = L.map("map", { zoomControl: true }).fitBounds(AREAS.Austin);
+L.tileLayer(`https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_${dark ? "Dark" : "Light"}_Gray_Base/MapServer/tile/{z}/{y}/{x}`,
+  { maxZoom: 16, attribution: "Tiles © Esri" }).addTo(map);
+map.createPane("density"); map.getPane("density").style.zIndex = 350;   // under the camera circles
+const densityLayer = L.layerGroup().addTo(map);
+const densityRenderer = L.canvas({ pane: "density" });
+const layer = L.layerGroup().addTo(map);
+// Census background: one purple hue, light = few, dark = many (reversed in dark mode so "many" stands out).
+const DENSITY = {
+  jobs: { col: 4, name: "Jobs", unit: "jobs per sq mi", steps: [1000, 5000, 15000, 40000, 100000] },
+  residents: { col: 5, name: "Residents", unit: "resident workers per sq mi", steps: [500, 1000, 2000, 4000, 8000] },
+};
+const PURPLE = ["#ece6fa", "#d3c4f3", "#b49ee9", "#8f72db", "#6a48c6", "#47299c"];
+const ramp = dark ? [...PURPLE].reverse() : PURPLE;
+let densityData = null;
+const fmtK = n => n >= 1000 ? (n / 1000) + "K" : String(n);
+let footData = null;
+// Observed operating area: half-mile squares with a working camera, shaded by how often the company was seen there,
+// with an outline around every square where it was seen at least twice.
+async function drawFootprint(lg) {
+  if (!footData) footData = await (await fetch("/api/footprint")).json();
+  const blue = css("--series-1"), grey = css("--empty");
+  const cells = new Map();
+  for (const [k, gi, gj, a, b, c, d, n, f, p] of footData.cells) {
+    if (state.kind !== "all" && k !== state.kind) continue;
+    const key = gi + "," + gj, o = cells.get(key) || { gi, gj, a, b, c, d, n, f, p: 0 };
+    o.p += p; cells.set(key, o);
+  }
+  const name = state.kind === "all" ? "Any robotaxi" : KIND_NAME[state.kind];
+  let regular = 0, occasional = 0, watched = 0;
+  for (const o of cells.values()) {
+    const st = o.p >= 10 ? "regular" : o.p >= 2 ? "occasional" : o.p === 1 ? "once" : o.f >= 500 ? "watched" : null;
+    if (!st) continue;
+    if (st === "regular") regular++; else if (st === "occasional") occasional++; else if (st === "watched") watched++;
+    const style = st === "watched" ? { stroke: true, color: grey, weight: 1, dashArray: "3 3", fill: false }
+      : { stroke: false, fillColor: blue, fillOpacity: st === "regular" ? 0.38 : st === "occasional" ? 0.2 : 0.08 };
+    L.rectangle([[o.a, o.c], [o.b, o.d]], { renderer: densityRenderer, interactive: true, ...style })
+      .bindTooltip(`${o.p} ${name} pass${o.p === 1 ? "" : "es"} here<div class="muted">${o.n} camera${o.n === 1 ? "" : "s"} · ${o.f.toLocaleString()} frames</div>`, { sticky: true })
+      .addTo(densityLayer);
+  }
+  // outline: edges of "seen twice or more" squares that don't touch another such square
+  const seen = new Set([...cells.values()].filter(o => o.p >= 2).map(o => o.gi + "," + o.gj));
+  for (const o of cells.values()) {
+    if (!seen.has(o.gi + "," + o.gj)) continue;
+    const edges = [[o.gi + 1, o.gj, [[o.b, o.c], [o.b, o.d]]], [o.gi - 1, o.gj, [[o.a, o.c], [o.a, o.d]]],
+                   [o.gi, o.gj + 1, [[o.a, o.d], [o.b, o.d]]], [o.gi, o.gj - 1, [[o.a, o.c], [o.b, o.c]]]];
+    for (const [i, j, line] of edges)
+      if (!seen.has(i + "," + j)) L.polyline(line, { renderer: densityRenderer, color: blue, weight: 2, interactive: false }).addTo(densityLayer);
+  }
+  const sw = (op, extra = "") => `<span style="display:inline-block;width:14px;height:10px;border-radius:2px;background:${op ? `color-mix(in srgb, ${blue} ${op}%, transparent)` : "transparent"};${extra}"></span>`;
+  lg.style.display = "";
+  lg.innerHTML = `<div style="font-weight:600;margin-bottom:4px">Where ${esc(name)} is seen <span class="muted" style="font-weight:400">(Austin, since Dec 20)</span></div>` +
+    `<div class="r">${sw(38)} regular: 10+ passes · ${regular}</div>` +
+    `<div class="r">${sw(20)} occasional: 2-9 · ${occasional}</div>` +
+    `<div class="r">${sw(8)} once (could be a false match)</div>` +
+    `<div class="r">${sw(0, `border:1px dashed ${grey}`)} camera watching, never seen · ${watched}</div>` +
+    `<div class="muted" style="font-size:10px;margin-top:2px">half-mile squares with a working camera · outline = seen twice or more</div>`;
+}
+
+async function drawDensity() {
+  densityLayer.clearLayers();
+  const lg = document.getElementById("dlegend");
+  if (state.layer === "seen") return drawFootprint(lg);
+  const d = DENSITY[state.layer];
+  if (!d) { lg.style.display = "none"; return; }
+  if (!densityData) densityData = await (await fetch("/api/density")).json();
+  for (const c of densityData.cells) {
+    const v = c[d.col]; if (v < d.steps[0] / 4) continue;
+    const i = d.steps.filter(s => v >= s).length;
+    L.rectangle([[c[0], c[2]], [c[1], c[3]]], { renderer: densityRenderer, stroke: false, fillColor: ramp[i],
+      fillOpacity: 0.6, interactive: true })
+      .bindTooltip(`${v.toLocaleString()} ${d.unit}<div class="muted">${(state.layer === "jobs" ? c[6] : c[7]).toLocaleString()} in this square</div>`,
+        { sticky: true })
+      .addTo(densityLayer);
+  }
+  lg.style.display = "";
+  lg.innerHTML = `<div style="font-weight:600;margin-bottom:4px">${d.name} <span class="muted" style="font-weight:400">${state.area === "Austin" ? "" : "(Austin only)"}</span></div>` +
+    `<div style="display:flex;height:10px;width:180px;border-radius:3px;overflow:hidden">${ramp.map(c => `<span style="flex:1;background:${c}"></span>`).join("")}</div>` +
+    `<div style="position:relative;height:13px;width:180px;font-size:10px;margin-top:2px">${d.steps.map((s, i) =>
+      `<span style="position:absolute;left:${(100 * (i + 1) / ramp.length).toFixed(1)}%;transform:translateX(-50%)">${fmtK(s)}</span>`).join("")}</div>` +
+    `<div class="muted" style="font-size:10px;margin-top:2px">${d.unit} · US Census LODES 2024</div>`;
+}
+const SPOT_MS = 5 * 60000;          // show "Robotaxi spotted!" for passes newer than this
+let seenSpots = new Map();          // camera id -> streak already shown, so only new bubbles pop and only new counts bump
+const radius = p => p ? 5 + 4 * Math.sqrt(p) : 3;
+const img = p => "/img/" + p.replaceAll("\\", "/");
+const ago = iso => { if (!iso) return "–"; const m = Math.round((Date.now() - new Date(iso)) / 60000);
+  return m < 1 ? "now" : m < 60 ? m + " min ago" : m < 1440 ? Math.round(m / 60) + " h ago" : Math.round(m / 1440) + " d ago"; };
+const t = iso => new Date(iso).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const label = c => c.street ? `${c.street}` : c.name;
+const BOUND = { N: "northbound", NE: "northeast", E: "eastbound", SE: "southeast", S: "southbound", SW: "southwest",
+  W: "westbound", NW: "northwest", crossing: "crossing", unknown: "direction unknown" };
+const REL = { toward: "toward camera", away: "away from camera", left: "right to left", right: "left to right",
+  across: "crossing", unknown: "direction unknown" };
+const HEADINGS = [["N", 0], ["NE", 45], ["E", 90], ["SE", 135], ["S", 180], ["SW", 225], ["W", 270], ["NW", 315]];
+function dirText(c) {
+  const src = c.compass || c.travel; if (!src) return "";
+  const words = c.compass ? BOUND : REL;
+  return Object.entries(src).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n} ${words[k] || k}`).join(" · ");
+}
+
+function seg(id, key, onChange) {
+  document.querySelectorAll(`#${id} button`).forEach(b => b.onclick = () => {
+    document.querySelectorAll(`#${id} button`).forEach(x => x.setAttribute("aria-pressed", x === b));
+    state[key] = b.dataset.v; onChange();
+  });
+}
+seg("f-area", "area", () => { map.fitBounds(AREAS[state.area]); state.selected = null; render(); });
+seg("f-hours", "hours", load);
+seg("f-min", "min", load);
+seg("f-kind", "kind", () => { load(); if (state.layer === "seen") drawDensity(); });
+seg("f-layer", "layer", drawDensity);
+
+let loadSeq = 0, cameraSeq = 0;   // only the newest request's answer is drawn (fast clicks can answer out of order)
+async function load() {
+  const my = ++loadSeq;
+  try {
+    const r = await fetch(`/api/summary?${query()}`);
+    const data = await r.json();
+    if (my !== loadSeq) return;
+    state.data = data;
+    if (data.read_only) document.getElementById("label-link").style.display = "none";
+    if (state.data.error) throw new Error(state.data.error);
+    render();
+    if (state.selected) showCamera(state.selected, false);
+  } catch (e) { document.getElementById("sub").innerHTML = `<span class="err">Couldn't load data: ${esc(e.message)}</span>`; }
+}
+
+function render() {
+  const d = state.data; if (!d) return;
+  const cams = d.cameras.filter(c => c.area === state.area);
+  const passes = cams.reduce((s, c) => s + c.passes, 0);
+  const withAv = cams.filter(c => c.passes).length;
+  const last = cams.map(c => c.last_seen).filter(Boolean).sort().pop();
+  document.getElementById("t-passes").textContent = passes.toLocaleString();
+  const cc = cams.reduce((s, c) => s + c.cybercab, 0), moving = cams.reduce((s, c) => s + c.moving, 0);
+  const sum = k => cams.reduce((s, c) => s + (c[k] || 0), 0);
+  document.getElementById("t-cc").textContent = state.kind === "all" ? split({ waymo: sum("waymo"), zoox: sum("zoox"), cybercab: cc }) : "";
+  document.getElementById("t-kind").textContent = KIND_NAME[state.kind] + " passes";
+  document.getElementById("t-share-l").textContent = "of moving vehicles seen were " +
+    { all: "robotaxis", waymo: "Waymos", zoox: "Zoox", cybercab: "Cybercabs" }[state.kind];
+  document.getElementById("t-share").textContent = moving ? (100 * passes / moving).toFixed(passes / moving < 0.01 ? 2 : 1) + "%" : "–";
+  document.getElementById("t-cams").textContent = `${withAv}/${cams.length}`;
+  document.getElementById("t-last").textContent = ago(last);
+  const span = state.hours === "0" ? "all time" : state.hours === "1" ? "last hour" : state.hours === "24" ? "last 24 hours" : "last 7 days";
+  document.getElementById("sub").textContent =
+    `${span} · collecting since ${t(d.totals.collecting_since)} · latest frame ${ago(d.totals.latest_frame)} · refreshes every minute`;
+  document.getElementById("area-label").textContent = "· " + { Austin: "Austin", SF: "San Francisco", LA: "Los Angeles" }[state.area];
+
+  layer.clearLayers();
+  const series = css("--series-1"), empty = css("--empty"), ring = css("--ring");
+  [...cams].sort((a, b) => a.passes - b.passes).forEach(c => {
+    const m = L.circleMarker([c.lat, c.lon], {
+      radius: radius(c.passes), color: ring, weight: 2, fillColor: c.passes ? series : empty,
+      fillOpacity: c.passes ? 0.85 : 0.6, opacity: 1 });
+    m.bindTooltip(`<b>${esc(label(c))}</b><br>${esc(c.city || "")} ${esc(c.state || "")} ${esc(c.zip || "")}<br>` +
+      `${c.passes} pass${c.passes === 1 ? "" : "es"}${c.passes && state.kind === "all" ? " " + split(c) : ""}${c.last_seen ? " · last " + ago(c.last_seen) : ""}<br>` +
+      (c.passes ? `${esc(dirText(c))}<br>` : "") +
+      `<span style="opacity:.7">${esc(c.id)} · ${esc(c.name)}</span>`, { direction: "top", offset: [0, -4] });
+    m.on("click", () => showCamera(c.id, true));
+    if (c.heading !== null && c.heading !== undefined) {   // which way the camera looks: a short tick past the circle
+      const R = radius(c.passes) + 14, s = 2 * R;
+      layer.addLayer(L.marker([c.lat, c.lon], { interactive: false, keyboard: false, icon: L.divIcon({
+        className: "", iconSize: [s, s], iconAnchor: [R, R],
+        html: `<svg width="${s}" height="${s}" style="transform:rotate(${c.heading}deg);overflow:visible">
+          <line x1="${R}" y1="${R}" x2="${R}" y2="1" stroke="${css("--text-primary")}" stroke-width="2.5" stroke-linecap="round"/>
+          <path d="M${R - 4} 6 L${R} 0 L${R + 4} 6" fill="none" stroke="${css("--text-primary")}" stroke-width="2.5" stroke-linecap="round"/></svg>` }) }));
+    }
+    layer.addLayer(m);
+  });
+
+  // Game-chat bubble over every camera whose last pass was under 5 minutes ago.
+  // Markers sit in Leaflet's marker pane, above the circles. Only bubbles not shown before pop in.
+  const fresh = cams.filter(c => c.last_seen && Date.now() - new Date(c.last_seen) < SPOT_MS);
+  const shown = new Map();
+  fresh.forEach(c => {
+    const streak = c.streak || 1, before = seenSpots.get(c.id);
+    shown.set(c.id, streak);
+    const lift = radius(c.passes) + 10;
+    // A camera that keeps spotting robotaxis less than 5 minutes apart gets a counter: "x3" = 3 in a row.
+    const cnt = streak > 1 ? `<span class="cnt${before !== undefined && streak > before ? " bump" : ""}" ` +
+      `title="${streak} ${KIND_NAME[state.kind]} passes in a row, each less than 5 minutes apart">×${streak}</span>` : "";
+    const mk = L.marker([c.lat, c.lon], { keyboard: false, zIndexOffset: 1000, icon: L.divIcon({
+      className: "", iconSize: [0, 0], iconAnchor: [0, lift],
+      html: `<div class="spot${before === undefined ? " new" : ""}"><div class="bub"><b>${KIND_NAME[c.last_kind] || "Robotaxi"} spotted!</b>${cnt}` +
+            `<span class="when">${esc(ago(c.last_seen))}</span></div></div>` }) });
+    mk.on("click", () => showCamera(c.id, true));
+    layer.addLayer(mk);
+  });
+  seenSpots = shown;
+
+  const top = cams.filter(c => c.passes).sort((a, b) => b.passes - a.passes || (b.last_seen > a.last_seen ? 1 : -1));
+  leaderboard(d, cams);
+
+  document.getElementById("rows").innerHTML = top.length ? top.map(c =>
+    `<tr class="row" data-id="${esc(c.id)}"><td>${esc(label(c))}<div class="muted">${esc(c.id)} · ${ago(c.last_seen)}</div>` +
+    `<div class="muted">${esc(dirText(c))}</div></td>` +
+    `<td>${esc(c.zip || "")}</td><td class="n">${c.passes}</td></tr>`).join("")
+    : `<tr><td colspan="3" class="muted">No passes in this range yet.</td></tr>`;
+  document.querySelectorAll("tr.row").forEach(tr => tr.onclick = () => showCamera(tr.dataset.id, true));
+
+  const mx = Math.max(1, ...cams.map(c => c.passes));
+  const steps = [...new Set([1, Math.ceil(mx / 2), mx])];
+  document.getElementById("legend").innerHTML = `<div style="font-weight:600;margin-bottom:2px">Passes per camera</div>` +
+    steps.map(s => `<div class="r"><span class="dot" style="width:${2 * radius(s)}px;height:${2 * radius(s)}px"></span>${s}</div>`).join("") +
+    `<div class="r"><span class="dot" style="width:6px;height:6px;background:${empty}"></span>none yet</div>`;
+}
+
+// Leaderboard: each robotaxi company ranked by passes in this area and time range, with its published fleet size
+// and passes per 100 fleet vehicles (how busy each car is, as far as these cameras can see).
+function leaderboard(d, cams) {
+  const kinds = state.kind === "all" ? ["waymo", "zoox", "cybercab", "other"] : [state.kind];
+  const fleet = (d.fleet || {})[state.area] || {};
+  const rows = kinds.map(k => ({ k, passes: cams.reduce((s, c) => s + (c[k] || 0), 0),
+    cams: cams.filter(c => c[k]).length, f: fleet[k] || {} }))
+    .filter(r => r.passes || (r.f.vehicles && r.k !== "other")).sort((a, b) => b.passes - a.passes);
+  const total = rows.reduce((s, r) => s + r.passes, 0), mx = Math.max(1, ...rows.map(r => r.passes));
+  document.getElementById("lb-label").textContent = "· " + document.getElementById("area-label").textContent.replace("· ", "");
+  document.getElementById("lb-rows").innerHTML = rows.length ? rows.map((r, i) => {
+    const v = r.f.vehicles, src = esc(`${r.f.note || "No fleet size entered"}${r.f.as_of ? " (" + r.f.as_of + ")" : ""}`);
+    const fleetCell = v ? (r.f.url ? `<a class="fleet" href="${esc(r.f.url)}" target="_blank" rel="noopener" title="${src}">${v.toLocaleString()}</a>`
+                                   : `<span title="${src}">${v.toLocaleString()}</span>`) : `<span class="muted" title="${src}">–</span>`;
+    const per = v ? (100 * r.passes / v).toFixed(r.passes / v < 0.1 ? 1 : 0) : "–";
+    return `<tr class="${i === 0 ? "first" : ""}"><td class="rank">${i + 1}</td><td><b>${KIND_NAME[r.k]}</b>` +
+      `<div class="bar" style="width:${(100 * r.passes / mx).toFixed(0)}%"></div></td>` +
+      `<td class="n">${r.passes}<div class="muted" style="font-weight:400">${total ? Math.round(100 * r.passes / total) : 0}%</div></td>` +
+      `<td class="n" style="font-weight:400">${fleetCell}</td><td class="n">${per}</td><td class="n" style="font-weight:400">${r.cams}</td></tr>`;
+  }).join("") : `<tr><td colspan="6" class="muted">No robotaxi passes in this range yet.</td></tr>`;
+  document.getElementById("lb-note").innerHTML = "Fleet sizes are the latest published counts, not live; hover one for its " +
+    "source. “Per 100 cars” is passes ÷ fleet × 100. It favours fleets that drive where the cameras are (mostly " +
+    "downtown) and is low for Cybercabs, whose count is every one registered in Texas. Detection also misses more " +
+    "at night and more Cybercabs than Waymos, so treat it as a rough comparison.";
+}
+
+async function showCamera(id, fly) {
+  state.selected = id;
+  const c = state.data.cameras.find(x => x.id === id); if (!c) return;
+  if (fly) map.flyTo([c.lat, c.lon], Math.max(map.getZoom(), 15), { duration: 0.6 });
+  const my = ++cameraSeq;
+  const r = await (await fetch(`/api/camera?id=${encodeURIComponent(id)}&${query()}`)).json();
+  if (my !== cameraSeq) return;
+  const ro = !!(state.data && state.data.read_only);     // public site: no labeling or heading buttons
+  const cards = r.sightings.map(s => `<div class="card">${s.crop ? `<img src="${img(s.crop)}" alt="sighting crop" onerror="this.outerHTML='<div class=&quot;nophoto&quot;>photo not available</div>'">` : '<div class="nophoto">no photo saved</div>'}
+    <div class="meta"><b>${KIND_NAME[s.kind] || "Robotaxi"}?</b> · ${t(s.time)} · score ${s.score} · ${s.box_w}px<br>
+    ${s.travel ? `<b>${esc(s.compass ? BOUND[s.compass] : REL[s.travel] || s.travel)}</b>${s.compass ? " (" + esc(REL[s.travel] || s.travel) + ")" : ""}
+      <span class="muted">· ${s.source === "video" ? "seen moving on video" : "from which way it faces"}</span>`
+      : `<span class="muted">direction unknown</span>`}</div>
+    ${ro ? "" : `<div class="btns"><button data-id="${s.id}" data-l="av" class="${s.label === "av" ? "on-av" : ""}">AV</button>
+    <button data-id="${s.id}" data-l="not_av" class="${s.label === "not_av" ? "on-not" : ""}">Not AV</button></div>`}</div>`).join("");
+  document.getElementById("detail").innerHTML = `<div class="detail"><div class="head"><h2 style="margin:0">${esc(label(c))}</h2>
+    <a href="#" id="close" class="muted" style="font-size:12px">close</a></div>
+    <div class="muted" style="font-size:12px">${esc(c.name)} · ${esc(c.city || "")} ${esc(c.state || "")} ${esc(c.zip || "")} · ${r.passes} passes${r.passes ? " " + split(r) : ""}, ${r.sightings.length} sightings</div>
+    ${r.passes ? `<div style="font-size:12.5px;margin-top:6px"><b>Direction:</b> ${esc(dirText(r))}</div>` : ""}
+    <div class="heading">
+      <div style="font-size:12px;margin-bottom:4px">${r.heading === null
+        ? (ro ? "Camera direction not set yet." : "<b>Which way does this camera look?</b> Set it to turn “toward / away” into north, south, east, west.")
+        : `Camera looks <b>${HEADINGS.find(h => h[1] === Math.round(r.heading))?.[0] || Math.round(r.heading) + "°"}</b>.${ro ? "" : " Change:"}`}</div>
+      ${r.frame ? `<img src="${img(r.frame)}" alt="latest full frame from this camera" style="width:100%;border-radius:6px;display:block;margin-bottom:6px" onerror="this.remove()">` : ""}
+      ${ro ? "" : `<div class="hbtns">${HEADINGS.map(([n, d]) => `<button data-h="${d}" aria-pressed="${r.heading !== null && Math.round(r.heading) === d}">${n}</button>`).join("")}
+        <button data-h="" aria-pressed="false">clear</button></div>
+      <div class="muted" style="font-size:11px;margin-top:4px">Austin's cameras can be turned remotely, so check this again if the view changes.</div>`}
+    </div>
+    <div class="grid">${cards || '<div class="muted">No sightings in this range.</div>'}</div></div>`;
+  document.querySelectorAll(".hbtns button").forEach(b => b.onclick = async () => {
+    await fetch("/api/heading", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, heading: b.dataset.h === "" ? null : +b.dataset.h }) });
+    await load();
+  });
+  document.getElementById("close").onclick = e => { e.preventDefault(); state.selected = null; document.getElementById("detail").innerHTML = ""; };
+  document.querySelectorAll(".card .btns button").forEach(b => b.onclick = async () => {
+    const on = b.classList.contains("on-av") || b.classList.contains("on-not");
+    await fetch("/api/label", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: +b.dataset.id, label: on ? null : b.dataset.l }) });
+    await load();
+  });
+}
+
+load();
+setInterval(load, 60000);
+setInterval(render, 20000);   // keeps "x min ago" current and drops bubbles once they pass 5 minutes
+</script>
+</body>
+</html>

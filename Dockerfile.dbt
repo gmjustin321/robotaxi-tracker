@@ -1,0 +1,13 @@
+# dbt for the camprobe analytics tables, kept apart from the ML image (different dependencies).
+FROM python:3.11-slim
+ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1 DBT_PROFILES_DIR=/dbt \
+    DBT_SEND_ANONYMOUS_USAGE_STATS=false PGHOST=db
+RUN pip install "dbt-core~=1.10.0" "dbt-postgres~=1.9.0"
+WORKDIR /dbt
+COPY dbt/dbt_project.yml dbt/profiles.yml ./
+COPY dbt/models/ models/
+COPY dbt/tests/ tests/
+COPY docker/dbt_loop.sh /usr/local/bin/
+RUN chmod +x /usr/local/bin/dbt_loop.sh && useradd -m -u 1000 camprobe && chown -R camprobe /dbt
+USER camprobe
+CMD ["dbt_loop.sh"]

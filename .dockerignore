@@ -1,0 +1,9 @@
+.venv
+.venv-dbt
+__pycache__
+*.jpg
+*.png
+retrain_cache.npz
+dbt/target
+dbt/logs
+.env

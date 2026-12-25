@@ -1,0 +1,28 @@
+version: 2
+
+sources:
+  - name: collector
+    description: Raw tables the collector (collector.py) writes every ~3 minutes.
+    schema: public
+    tables:
+      - name: cameras
+        description: One row per public traffic camera.
+      - name: frames
+        description: One row per image or video grab.
+        loaded_at_field: captured_at
+        freshness:
+          warn_after: {count: 15, period: minute}
+          error_after: {count: 60, period: minute}
+      - name: detections
+        description: One row per vehicle the detector found in a frame, with its scores and labels.
+
+  - name: census
+    description: >
+      US Census Bureau LEHD LODES 8 (2024) for Travis, Williamson and Hays counties, loaded by load_census.py.
+      One row per census block with jobs located there and workers who live there.
+    schema: public
+    tables:
+      - name: census_blocks
+        columns:
+          - name: geoid
+            tests: [unique, not_null]

@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Label robotaxi crops</title>
+<style>
+  .viz-root {
+    color-scheme: light;
+    --surface-1: #ffffff; --surface-2: #f6f6f4; --border: #e2e2de;
+    --text-primary: #191919; --text-secondary: #666666;
+    --series-1: #257de0; --good: #008a17; --critical: #ec4647;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) .viz-root {
+      color-scheme: dark;
+      --surface-1: #191919; --surface-2: #222222; --border: #333333;
+      --text-primary: #efefef; --text-secondary: #9c9c9c;
+      --series-1: #338ced; --good: #0aac23; --critical: #eb6263;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body { font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .viz-root { min-height: 100vh; background: var(--surface-1); color: var(--text-primary);
+    display: grid; grid-template-columns: 1fr 330px; }
+  main { padding: 18px 22px; min-width: 0; }
+  aside { border-left: 1px solid var(--border); padding: 18px; overflow-y: auto; max-height: 100vh; }
+  h1 { font-size: 18px; margin: 0 0 2px; }
+  h2 { font-size: 13px; margin: 16px 0 6px; }
+  a { color: var(--series-1); }
+  .sub, .muted { color: var(--text-secondary); font-size: 12px; }
+  .filters { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .seg button { border: 0; background: transparent; color: var(--text-secondary); padding: 5px 9px;
+    font: inherit; font-size: 12px; cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--surface-2); color: var(--text-primary); font-weight: 600; }
+  .stage { background: #000; border-radius: 10px; height: min(52vh, 460px); display: flex; align-items: center;
+    justify-content: center; overflow: hidden; position: relative; }
+  .stage img { max-width: 100%; max-height: 100%; min-height: 55%; object-fit: contain; image-rendering: pixelated; }
+  .stage .empty { color: #bbb; text-align: center; padding: 20px; }
+  .tag { position: absolute; top: 10px; left: 10px; background: rgba(0,0,0,.65); color: #fff; font-size: 12px;
+    padding: 3px 8px; border-radius: 6px; }
+  .info { margin: 10px 0 12px; display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; }
+  .info b { font-variant-numeric: tabular-nums; }
+  .keys { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; }
+  .keys button { font: inherit; font-size: 13px; font-weight: 600; padding: 12px 6px; border-radius: 10px; cursor: pointer;
+    border: 1px solid var(--border); background: var(--surface-2); color: var(--text-primary); }
+  .keys button:hover { border-color: var(--text-secondary); }
+  .keys button kbd { display: block; font: 600 11px/1 ui-monospace, monospace; color: var(--text-secondary); margin-bottom: 5px; }
+  .keys .no { color: var(--critical); }
+  .keys button.flash { border-color: var(--series-1); background: var(--surface-1); }
+  .strip { display: flex; gap: 6px; margin-top: 14px; overflow-x: auto; }
+  .strip .h { flex: 0 0 auto; width: 92px; font-size: 11px; color: var(--text-secondary); }
+  .strip img { width: 92px; height: 60px; object-fit: contain; background: #000; border-radius: 6px; display: block; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th { text-align: left; color: var(--text-secondary); font-weight: 500; padding: 4px; border-bottom: 1px solid var(--border); }
+  td { padding: 4px; border-bottom: 1px solid var(--border); font-variant-numeric: tabular-nums; }
+  td.n, th.n { text-align: right; }
+  .err { color: var(--critical); font-size: 12px; }
+  @media (max-width: 860px) { .viz-root { grid-template-columns: 1fr; } aside { border-left: 0; max-height: none; }
+    .keys { grid-template-columns: repeat(4, 1fr); } }
+</style>
+</head>
+<body>
+<div class="viz-root">
+  <main>
+    <h1>Label robotaxi crops</h1>
+    <div class="sub">Unlabeled crops, highest score first. Press a key for each. <a href="/">← back to the map</a></div>
+    <div class="filters">
+      <div class="seg" id="f-source" role="group" aria-label="Queue">
+        <button data-v="you" aria-pressed="true">Needs you</button><button data-v="llm" aria-pressed="false">Check the LLM</button>
+      </div>
+      <div class="seg" id="f-when" role="group" aria-label="Time of day">
+        <button data-v="night" aria-pressed="true">Night</button><button data-v="day" aria-pressed="false">Day</button><button data-v="all" aria-pressed="false">Any time</button>
+      </div>
+      <div class="seg" id="f-min" role="group" aria-label="Minimum score">
+        <button data-v="0.5" aria-pressed="true">score ≥ 0.5</button><button data-v="0.8" aria-pressed="false">≥ 0.8</button><button data-v="0.9" aria-pressed="false">≥ 0.9</button>
+      </div>
+      <div class="seg" id="f-area" role="group" aria-label="Area">
+        <button data-v="all" aria-pressed="true">All areas</button><button data-v="Austin" aria-pressed="false">Austin</button><button data-v="SF" aria-pressed="false">San Francisco</button><button data-v="LA" aria-pressed="false">Los Angeles</button>
+      </div>
+    </div>
+    <div class="stage" id="stage"><div class="empty">Loading…</div></div>
+    <div class="info" id="info"></div>
+    <div class="keys" id="keys">
+      <button data-l="waymo"><kbd>1</kbd>Waymo</button>
+      <button data-l="zoox"><kbd>2</kbd>Zoox</button>
+      <button data-l="cybercab"><kbd>3</kbd>Cybercab</button>
+      <button data-l="other"><kbd>4</kbd>Other robotaxi</button>
+      <button data-l="not_av" class="no"><kbd>N or 0</kbd>Not a robotaxi</button>
+      <button data-l="unsure"><kbd>S</kbd>Can't tell</button>
+      <button data-l="undo"><kbd>U or Backspace</kbd>Undo</button>
+    </div>
+    <div class="strip" id="strip"></div>
+  </main>
+  <aside>
+    <h2 style="margin-top:0">Your labels</h2>
+    <div id="stats" class="muted">Loading…</div>
+    <h2>How to label</h2>
+    <div class="muted">
+      <b>Waymo</b>: white SUV (Jaguar I-Pace) or van with a dome on the roof and sensors on the fenders.<br>
+      <b>Zoox</b>: boxy pod, the same front and back, sensor towers on the corners.<br>
+      <b>Cybercab</b>: small gold two-seater, teardrop roof, light bar across the front.<br>
+      <b>Other robotaxi</b>: clearly self-driving but none of these, e.g. the white Hyundai Ioniq 5s with a roof
+      dome and a lavender side stripe (Avride: its name is on the doors).<br>
+      <b>Not a robotaxi</b>: anything else, including Tesla Model Ys (they can't be told apart).<br>
+      <b>Can't tell</b>: too small, dark or blurred to say. It's skipped and won't come back.<br><br>
+      Night = 6 pm to 7 am local time at the camera. Labels save as you go and feed the map's counts:
+      “Not a robotaxi” removes a sighting, a brand label fixes its type.
+    </div>
+  </aside>
+</div>
+<script>
+const state = { source: "you", when: "night", min: "0.5", area: "all", items: [], i: 0, history: [], loading: false, left: 0 };
+const img = p => "/img/" + p.replaceAll("\\", "/");
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const NAME = { waymo: "Waymo", zoox: "Zoox", cybercab: "Cybercab", other: "Other robotaxi", not_av: "Not a robotaxi", unsure: "Can't tell" };
+
+function seg(id, key) {
+  document.querySelectorAll(`#${id} button`).forEach(b => b.onclick = () => {
+    document.querySelectorAll(`#${id} button`).forEach(x => x.setAttribute("aria-pressed", x === b));
+    state[key] = b.dataset.v; state.items = []; state.i = 0; fetchMore(true);
+  });
+}
+seg("f-source", "source"); seg("f-when", "when"); seg("f-min", "min"); seg("f-area", "area");
+const LLM_NAME = { waymo: "Waymo", zoox: "Zoox", cybercab: "Cybercab", other_robotaxi: "Other robotaxi",
+                   not_robotaxi: "Not a robotaxi", cant_tell: "Can't tell" };
+
+async function fetchMore(reset) {
+  if (state.loading) return; state.loading = true;
+  try {
+    const have = state.items.slice(state.i).map(x => x.id).join(",");
+    const r = await (await fetch(`/api/queue?source=${state.source}&when=${state.when}&min=${state.min}&area=${state.area}&limit=40&exclude=${have}`)).json();
+    if (r.error) throw new Error(r.error);
+    state.items = state.items.slice(state.i).concat(r.items); state.i = 0;
+    state.left = r.left + (state.items.length - r.items.length);
+    r.items.forEach(x => { new Image().src = img(x.crop); });   // preload
+    show();
+  } catch (e) { document.getElementById("info").innerHTML = `<span class="err">Couldn't load crops: ${esc(e.message)}</span>`; }
+  state.loading = false;
+}
+
+function show() {
+  const x = state.items[state.i];
+  const stage = document.getElementById("stage");
+  if (!x) {
+    stage.innerHTML = state.source === "llm"
+      ? `<div class="empty">No confident LLM labels to check with these filters.<br>Run llm_label.py, or try other filters.</div>`
+      : `<div class="empty">Nothing left to label with these filters.<br>Try a lower score or another time of day.</div>`;
+    document.getElementById("info").innerHTML = ""; return;
+  }
+  stage.innerHTML = `<img src="${img(x.crop)}" alt="vehicle crop to label"><span class="tag">${x.night ? "night" : "day"} · ${x.box_w}px wide</span>`;
+  const guess = NAME[x.guess] || x.guess;
+  document.getElementById("info").innerHTML =
+    `<span><b>${esc(x.street || x.name)}</b> <span class="muted">${esc(x.camera)}</span></span>` +
+    `<span>${esc(x.local)}</span>` +
+    `<span>score <b>${x.score}</b> <span class="muted">(roof sensors ${x.av} · Cybercab ${x.cybercab}${x.zoox !== null ? " · Zoox " + x.zoox : ""})</span></span>` +
+    `<span>model's guess: <b>${esc(guess)}</b></span>` +
+    (x.llm ? `<span title="${esc(x.llm.reason)}">LLM: <b>${esc(LLM_NAME[x.llm.label] || x.llm.label)}</b> ` +
+             `<span class="muted">${x.llm.conf}% · ${esc(x.llm.reason)}</span></span>` : `<span class="muted">LLM: not run yet</span>`) +
+    `<span class="muted">${state.left.toLocaleString()} left in this queue</span>`;
+}
+
+async function post(id, label) {
+  const r = await fetch("/api/label", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id, label }) });
+  if (!r.ok) throw new Error((await r.json()).error || r.status);
+}
+
+async function act(label) {
+  const btn = document.querySelector(`#keys button[data-l="${label}"]`);
+  if (btn) { btn.classList.add("flash"); setTimeout(() => btn.classList.remove("flash"), 150); }
+  try {
+    if (label === "undo") {
+      const h = state.history.pop(); if (!h) return;
+      await post(h.item.id, null);
+      state.items.splice(state.i, 0, h.item); state.left++;
+    } else {
+      const x = state.items[state.i]; if (!x) return;
+      await post(x.id, label);
+      state.history.push({ item: x, label }); state.i++; state.left--;
+      if (state.items.length - state.i < 10) fetchMore();
+    }
+    show(); strip(); stats();
+  } catch (e) { document.getElementById("info").innerHTML = `<span class="err">Couldn't save: ${esc(e.message)}</span>`; }
+}
+
+function strip() {
+  document.getElementById("strip").innerHTML = state.history.slice(-10).reverse().map(h =>
+    `<div class="h"><img src="${img(h.item.crop)}" alt="labeled crop">${esc(NAME[h.label])}</div>`).join("");
+}
+
+async function stats() {
+  const s = await (await fetch("/api/label_stats")).json();
+  if (s.error) { document.getElementById("stats").innerHTML = `<span class="err">${esc(s.error)}</span>`; return; }
+  const kinds = Object.entries(s.kinds).map(([k, n]) => `${n} ${NAME[k]}`).join(" · ");
+  const rows = ["day", "night"].flatMap(t => ["0.5", "0.8", "0.9"].map(c => {
+    const b = (s.by_time[t] || {})[c]; if (!b) return "";
+    const pct = (a, n) => n ? Math.round(100 * a / n) + "%" : "–";
+    return `<tr><td>${t}</td><td>≥ ${c}</td><td class="n">${b.n}</td><td class="n">${pct(b.robotaxi, b.n)}</td>` +
+      `<td class="n">${pct(b.kind_right, b.kind_known)}</td></tr>`;
+  })).join("");
+  const L = s.llm || {}, ck = L.checked || {};
+  const agree = b => b && b.n ? `${Math.round(100 * b.agree / b.n)}% of ${b.n}` : "none checked yet";
+  const llmHtml = `<div style="margin-top:12px;color:var(--text-primary);font-size:13px"><b>LLM layer</b></div>` +
+    `<div>${(L.labeled || 0).toLocaleString()} crops labeled by the LLM · ${(L.trusted || 0).toLocaleString()} at ${L.conf}%+ ` +
+    `confidence, counted on the map without you.</div>` +
+    `<div>Matched your label: <b>${agree(ck.trusted)}</b> at ${L.conf}%+ · ${agree(ck.below)} below.</div>` +
+    `<div style="margin-top:4px">To test that the ${L.conf}% holds up, label some crops in <i>Check the LLM</i>: ` +
+    `if it's right much less than ${L.conf}% of the time, raise the bar.</div>`;
+  document.getElementById("stats").innerHTML = llmHtml +
+    `<div style="margin-top:12px;color:var(--text-primary);font-size:13px"><b>${s.labeled}</b> labeled · ${s.last_24h} in the last 24 h</div>` +
+    (kinds ? `<div>${kinds}</div>` : "") +
+    (rows ? `<table style="margin-top:8px"><thead><tr><th>When</th><th>Score</th><th class="n">Labeled</th>` +
+      `<th class="n">Were robotaxis</th><th class="n">Type right</th></tr></thead><tbody>${rows}</tbody></table>` +
+      `<div style="margin-top:6px">“Were robotaxis” is how often a crop at that score really was one: the accuracy to quote. ` +
+      `“Type right” is how often the model's Waymo / Zoox / Cybercab guess matched yours.</div>`
+      : `<div style="margin-top:6px">Accuracy by day and night shows here once you've labeled a few.</div>`);
+}
+
+document.querySelectorAll("#keys button").forEach(b => b.onclick = () => act(b.dataset.l));
+document.addEventListener("keydown", e => {
+  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key.toLowerCase();
+  const map = { "1": "waymo", "2": "zoox", "3": "cybercab", "4": "other", "n": "not_av", "0": "not_av", "s": "unsure", "u": "undo", "backspace": "undo", "z": "undo" };
+  if (map[k]) { e.preventDefault(); act(map[k]); }
+});
+fetchMore(true); stats();
+</script>
+</body>
+</html>

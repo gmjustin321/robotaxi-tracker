@@ -1,0 +1,28 @@
+version: 2
+
+models:
+  - name: stg_cameras
+    columns:
+      - name: camera_id
+        tests: [unique, not_null]
+      - name: area
+        tests:
+          - accepted_values: {values: ['Austin', 'SF', 'LA']}
+  - name: stg_frames
+    columns:
+      - name: frame_id
+        tests: [unique, not_null]
+      - name: camera_id
+        tests:
+          - not_null
+          - relationships: {to: ref('stg_cameras'), field: camera_id}
+  - name: stg_detections
+    columns:
+      - name: detection_id
+        tests: [unique, not_null]
+      - name: frame_id
+        tests:
+          - relationships: {to: ref('stg_frames'), field: frame_id}
+      - name: human_label
+        tests:
+          - accepted_values: {values: ['av', 'not_av', 'unsure']}

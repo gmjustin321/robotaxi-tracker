@@ -1,0 +1,5 @@
+# Shell scripts and configs run in Linux containers: always LF line endings
+* text=auto eol=lf
+*.ps1 text eol=crlf
+*.npz binary
+*.jpg binary
