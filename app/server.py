@@ -33,6 +33,8 @@ PRIVATE = ("/label", "/api/queue", "/api/label_stats")
 # visitors and bots can't hammer the database, generic error messages, and images limited to robotaxi crops
 # and camera snapshots (the 10% sample of ordinary cars stays private).
 PUBLIC_HOURS = {"1", "24", "168", "0"}
+# Areas the map offers (the server collects Austin only, so its map shows only Austin)
+SHOW_AREAS = [a for a in os.environ.get("CAMPROBE_AREAS", "Austin,SF,LA").split(",") if a.strip()]
 CACHE, CACHE_SECONDS, CACHE_MAX = {}, 60, 400
 IMG_RE = re.compile(r"^(crops|frames)/[A-Za-z0-9_./-]+\.jpg$")   # 8765 belongs to the trading terminal (its phone link)
 GAP = timedelta(minutes=4)
@@ -171,6 +173,8 @@ def summary(hours, cutoff, kind="all"):
                              f"GROUP BY camera_id").fetchall())
     out = []
     for c in cams:
+        if c[1] not in SHOW_AREAS:
+            continue
         p, s, last, best, travel, kinds, streak, last_kind = per.get(c[0], (0, 0, None, None, {}, {}, 0, None))
         out.append({"id": c[0], "area": c[1], "name": c[2], "lat": c[3], "lon": c[4], "street": c[5],
                     "city": c[6], "state": c[7], "zip": c[8], "kind": c[9], "passes": p, "sightings": s,
@@ -190,7 +194,7 @@ def summary(hours, cutoff, kind="all"):
     conn.conn.close()
     fleet = json.load(open(os.path.join(HERE, "fleet.json"), encoding="utf-8"))
     fleet.pop("_about", None)
-    return {"totals": tot, "cameras": out, "hours": hours, "cutoff": cutoff, "kind": kind, "fleet": fleet, "read_only": READ_ONLY}
+    return {"totals": tot, "cameras": out, "hours": hours, "cutoff": cutoff, "kind": kind, "fleet": fleet, "read_only": READ_ONLY, "areas": SHOW_AREAS}
 
 
 def camera_detail(cam, hours, cutoff, kind="all"):

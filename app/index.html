@@ -296,6 +296,11 @@ async function load() {
     if (my !== loadSeq) return;
     state.data = data;
     if (data.read_only) document.getElementById("label-link").style.display = "none";
+    if (data.areas) {        // only the areas this server collects; no area buttons at all when there's just one
+      document.querySelectorAll("#f-area button").forEach(b => b.style.display = data.areas.includes(b.dataset.v) ? "" : "none");
+      document.getElementById("f-area").style.display = data.areas.length < 2 ? "none" : "";
+      if (!data.areas.includes(state.area)) { state.area = data.areas[0]; map.fitBounds(AREAS[state.area]); }
+    }
     if (state.data.error) throw new Error(state.data.error);
     render();
     if (state.selected) showCamera(state.selected, false);

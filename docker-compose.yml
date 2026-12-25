@@ -49,6 +49,7 @@ services:
     environment:
       CAMPROBE_APP_HOST: 0.0.0.0
       CAMPROBE_READ_ONLY: ${CAMPROBE_READ_ONLY:-1}   # 1 = no labeling or heading edits (for a public server)
+      CAMPROBE_AREAS: ${CAMPROBE_AREAS:-Austin,SF,LA}   # areas the map offers: Austin, SF, LA
       PGUSER: ${MAP_DB_USER:-postgres}               # camprobe_map = a user that can only read
       PGPASSWORD: ${MAP_DB_PASSWORD:-${PGPASSWORD}}
     # 127.0.0.1 = only reachable through an SSH tunnel or the caddy container; keep it that way when public
