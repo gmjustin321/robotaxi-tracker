@@ -17,7 +17,7 @@ and how often they drive on a live map.
 
 ```mermaid
 flowchart LR
-  A[490 public traffic cameras<br/>City of Austin, Caltrans] -->|every 10 min| B[collector<br/>YOLO finds vehicles<br/>CLIP probes score robotaxis]
+  A[490 public traffic cameras<br/>City of Austin, Caltrans] -->|every 2.5 min| B[collector<br/>YOLO finds vehicles<br/>CLIP probes score robotaxis]
   B --> C[(PostgreSQL<br/>frames, detections)]
   L[Claude API labeler<br/>+ manual review] --> C
   C --> D[dbt<br/>staging → intermediate → marts<br/>42 tests]
@@ -25,8 +25,9 @@ flowchart LR
   E --> F[Caddy<br/>HTTPS] --> G((visitors))
 ```
 
-1. **Collect.** `collector.py` pulls the latest image from each camera every 10 minutes (Austin's 386 cameras take
-   about 5 minutes on 4 ARM cores). It skips images that haven't changed.
+1. **Collect.** `collector.py` checks each camera every 2.5 minutes. Austin's cameras take a new picture
+   every 5 minutes, so checking twice as often catches every one. Unchanged pictures are skipped without running
+   the models, and a full round of new pictures takes about 4 minutes on 4 ARM cores.
 2. **Detect.** YOLO11 finds every vehicle. Each one is scored with small classifiers trained on CLIP image embeddings:
    a robotaxi score (roof sensor kits), a Cybercab score (its shape), and Waymo vs. Zoox vs. other.
 3. **Label.** `llm_label.py` sends saved crops to Claude, which answers with a company and a 0–100 confidence.

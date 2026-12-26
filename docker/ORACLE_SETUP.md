@@ -48,7 +48,8 @@ docker compose build
 4. **server**: measure how fast the server is, on 50 Austin cameras:
    `docker compose run --rm collector python -E collector.py run --once --only ATX- --limit 50`
    The cycle line ends with the seconds it took. A full Austin cycle takes about that × 8 (386 cameras).
-   Set `CAMPROBE_INTERVAL` in `.env` to at least 1.3 × the full-cycle time (the default is 600 = 10 min).
+   Austin's cameras take a new picture every 5 minutes, so `CAMPROBE_INTERVAL=150` (2.5 min) catches every one:
+   unchanged pictures are skipped cheaply. That needs about 4 cores; on 2 cores use 600 (10 min, every second picture).
 5. **server**: start everything: `docker compose up -d`, then check: `docker compose ps` and
    `docker compose logs --tail 20 collector`
 
