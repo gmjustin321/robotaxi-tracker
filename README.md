@@ -51,6 +51,13 @@ spot-checked by eye (`accuracy_test.py`, results in `accuracy_report.md` and `ac
 
 The company is right 96% of the time. Not measured yet: how many robotaxis the model misses (recall).
 
+## Crash rates
+
+NHTSA's self-driving crash reports for Austin, joined with our pass counts (`load_nhtsa.py`, details in
+[CRASH_RATES.md](CRASH_RATES.md)). First comparison, Aug–Oct 2026 crashes against December passes: Waymo is
+involved in crashes about in line with how often we see it (0.97×), Cybercabs about 6× more, Zoox far fewer. A true
+monthly rate per 1,000 passes starts with NHTSA's Feb 2027 release.
+
 ## Stack
 
 Python · PostgreSQL · dbt · PyTorch (YOLO11, OpenCLIP) · scikit-learn · Claude API · Leaflet · Docker Compose · Caddy ·
@@ -82,6 +89,7 @@ of the City of Austin and Caltrans; street names from OpenStreetMap (Nominatim);
 | `collector.py` | camera list, collection, scoring, retention cleanup |
 | `llm_label.py` | Claude labeling layer |
 | `accuracy_test.py`, `retrain.py` | accuracy measurement and retraining experiments |
+| `load_nhtsa.py`, `CRASH_RATES.md` | NHTSA crash reports loader and the crash-rate analysis |
 | `dbt/` | dbt project: sources, staging, intermediate, marts, tests |
 | `app/` | map server and pages |
 | `docker/`, `docker-compose.yml`, `Dockerfile*` | containers, server setup, public HTTPS |

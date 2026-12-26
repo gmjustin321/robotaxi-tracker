@@ -79,3 +79,22 @@ models:
       - name: status
         tests:
           - accepted_values: {values: ['regular', 'occasional', 'once', 'watched', 'too_little_data']}
+  - name: fct_av_crashes
+    description: One row per self-driving crash in Austin per company, from NHTSA's crash reports (month-level dates).
+    columns:
+      - name: crash_key
+        tests: [unique, not_null]
+      - name: company
+        tests:
+          - accepted_values: {values: ['Waymo', 'Tesla', 'Zoox', 'Avride', 'Cruise', 'Other']}
+      - name: our_kind
+        description: waymo, zoox or cybercab where our cameras can see that vehicle; empty otherwise.
+        tests:
+          - accepted_values: {values: ['waymo', 'zoox', 'cybercab']}
+  - name: agg_av_crash_rates
+    description: Crashes per 1,000 camera passes per robotaxi kind and month, only where both data sets are complete.
+    columns:
+      - name: kind
+        tests: [not_null]
+  - name: agg_av_crash_vs_exposure
+    description: Share of Austin crashes (last 3 complete NHTSA months) vs share of our camera passes, per kind.

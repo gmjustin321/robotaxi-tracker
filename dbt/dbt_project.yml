@@ -24,6 +24,7 @@ vars:
   footprint_regular_passes: 10  # passes for "regular"
   footprint_min_frames: 500   # frames needed to call a square "watched, not seen"
   traffic_reprocess_hours: 3  # the traffic rollup re-adds this many recent hours each run
+  crash_rate_min_days: 10   # camera days a month needs before agg_av_crash_rates gives it a crash rate
 
 models:
   camprobe:

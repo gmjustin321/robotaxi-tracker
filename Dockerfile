@@ -18,7 +18,7 @@ RUN pip install --extra-index-url https://download.pytorch.org/whl/cpu -r requir
 # Models and trained scorers (about 600 MB), then the code
 COPY yolo11s.pt probe.npz cybercab_probe.npz brand_probe.npz ./
 COPY weights/ weights/
-COPY collector.py llm_label.py accuracy_test.py retrain.py load_census.py ./
+COPY collector.py llm_label.py accuracy_test.py retrain.py load_census.py load_nhtsa.py ./
 COPY app/ app/
 COPY docker/collector-entrypoint.sh /usr/local/bin/
 RUN chmod +x /usr/local/bin/collector-entrypoint.sh && useradd -m -u 1000 camprobe && mkdir -p /data \

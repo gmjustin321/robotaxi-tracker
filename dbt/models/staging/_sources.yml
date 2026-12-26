@@ -26,3 +26,17 @@ sources:
         columns:
           - name: geoid
             tests: [unique, not_null]
+
+  - name: nhtsa
+    description: >
+      NHTSA Standing General Order 2021-01 crash reports for self-driving cars (ADS), all of the US, loaded by
+      load_nhtsa.py from NHTSA's public CSV files (updated on the 15th of each month). Latest version of each report.
+    schema: public
+    tables:
+      - name: nhtsa_ads_reports
+        loaded_at_field: loaded_at
+        freshness:
+          warn_after: {count: 40, period: day}
+        columns:
+          - name: report_id
+            tests: [unique, not_null]
