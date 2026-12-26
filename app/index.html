@@ -79,6 +79,21 @@
   #lb tr.first td.rank { color: var(--text-primary); }
   #lb .bar { height: 4px; border-radius: 2px; background: var(--series-1); margin-top: 3px; }
   #lb .fleet { color: var(--text-secondary); text-decoration: none; border-bottom: 1px dotted var(--text-secondary); }
+  /* crash-rate panel */
+  #crash { position: relative; }
+  #crash svg { display: block; width: 100%; height: auto; overflow: visible; }
+  #crash svg text { font: 11px system-ui, sans-serif; fill: var(--text-secondary); }
+  #crash svg text.nm { fill: var(--text-primary); font-weight: 600; font-size: 12px; }
+  #crash svg text.val { fill: var(--text-primary); font-weight: 650; font-variant-numeric: tabular-nums; }
+  #crash .grid-l { stroke: var(--border); }
+  #crash .one { stroke: var(--text-secondary); stroke-dasharray: 3 3; }
+  #crash .rng { stroke: var(--series-1); stroke-width: 2; stroke-linecap: round; }
+  #crash .pt { fill: var(--series-1); stroke: var(--ring); stroke-width: 2; }
+  #crash .hit { fill: transparent; cursor: default; }
+  #crash .hit:hover { fill: var(--surface-2); }
+  #crash-tip { position: absolute; pointer-events: none; background: var(--surface-1); color: var(--text-primary);
+    border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; font-size: 11.5px; line-height: 1.4;
+    box-shadow: 0 2px 8px rgba(0,0,0,.15); display: none; z-index: 5; max-width: 250px; }
   /* "Robotaxi spotted!" chat bubble over cameras with a pass in the last 5 minutes */
   .spot { position: absolute; left: 0; bottom: 0; transform: translate(-50%, 0); pointer-events: auto; cursor: pointer; }
   .spot .bub { position: relative; white-space: nowrap; background: var(--surface-1); color: var(--text-primary);
@@ -135,6 +150,17 @@
       <th style="text-align:right" title="Passes in this time range for every 100 vehicles in the fleet">Per 100 cars</th>
       <th style="text-align:right">Cameras</th></tr></thead><tbody id="lb-rows"></tbody></table>
     <div class="muted" id="lb-note" style="font-size:11px;margin-top:4px"></div>
+    <section id="crash" style="display:none">
+      <h2>Crashes vs. how often we see them <span class="muted">· Austin</span></h2>
+      <div class="muted" id="crash-sub" style="font-size:11.5px;margin-bottom:6px"></div>
+      <div id="crash-chart"></div>
+      <div id="crash-tip" role="tooltip"></div>
+      <table style="margin-top:6px"><thead><tr><th>Robotaxi</th><th style="text-align:right">Crashes</th>
+        <th style="text-align:right">Share of crashes</th><th style="text-align:right">Share of passes</th>
+        <th style="text-align:right" title="Crashes where the robotaxi was stopped or parked">While stopped</th></tr></thead>
+        <tbody id="crash-rows"></tbody></table>
+      <div class="muted" id="crash-note" style="font-size:11px;margin-top:4px"></div>
+    </section>
     <div id="detail"></div>
     <h2>Streets by passes <span class="muted" id="area-label"></span></h2>
     <table><thead><tr><th>Camera / street</th><th>ZIP</th><th style="text-align:right">Passes</th></tr></thead><tbody id="rows"></tbody></table>
@@ -281,7 +307,7 @@ function seg(id, key, onChange) {
     state[key] = b.dataset.v; onChange();
   });
 }
-seg("f-area", "area", () => { map.fitBounds(AREAS[state.area]); state.selected = null; render(); });
+seg("f-area", "area", () => { map.fitBounds(AREAS[state.area]); state.selected = null; render(); crashPanel(); });
 seg("f-hours", "hours", load);
 seg("f-min", "min", load);
 seg("f-kind", "kind", () => { load(); if (state.layer === "seen") drawDensity(); });
@@ -413,6 +439,74 @@ function leaderboard(d, cams) {
     "at night and more Cybercabs than Waymos, so treat it as a rough comparison.";
 }
 
+// Crash panel: each company's share of Austin robotaxi crashes (NHTSA reports) divided by its share of our camera
+// passes. 1× = crashes in line with how often we see it. Dot = ratio, line = 95% range (crash side only). Log scale.
+let crashData = null;
+const MONTH = d => new Date(d + "T12:00:00Z").toLocaleString("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
+const MONTH_S = d => new Date(d + "T12:00:00Z").toLocaleString("en-US", { month: "short", timeZone: "UTC" });
+async function crashPanel() {
+  const box = document.getElementById("crash");
+  if (state.area !== "Austin") { box.style.display = "none"; return; }
+  try { if (!crashData) crashData = await (await fetch("/api/crashes")).json(); } catch (e) { return; }
+  const d = crashData; if (!d.rows || !d.rows.length) return;
+  box.style.display = "";
+  const name = k => k === "tesla_model_y" ? "Tesla Model Y" : KIND_NAME[k] || k;
+  const fmtD = s => new Date(s + "T12:00:00Z").toLocaleString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+  document.getElementById("crash-sub").textContent =
+    `Crashes reported to NHTSA, ${MONTH_S(d.crash_from)}–${MONTH(d.crash_to)}, compared with robotaxi passes our cameras saw ` +
+    `${fmtD(d.pass_from)}–${fmtD(d.pass_to)}. 1× means a company crashes about as often as its share of passes would suggest.`;
+  const rows = d.rows.filter(r => r.ratio != null);
+  const W = 344, L = 74, R = 44, rowH = 30, top = 6, H = top + rows.length * rowH + 22;
+  const lo = 0.05, hi = 12, x = v => L + (W - L - R) * (Math.log(Math.min(hi, Math.max(lo, v))) - Math.log(lo)) / (Math.log(hi) - Math.log(lo));
+  const ticks = [0.1, 0.3, 1, 3, 10];
+  let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Crash share divided by pass share, per company">`;
+  ticks.forEach(t => svg += `<line class="${t === 1 ? "one" : "grid-l"}" x1="${x(t)}" x2="${x(t)}" y1="${top}" y2="${H - 18}"/>` +
+    `<text x="${x(t)}" y="${H - 4}" text-anchor="middle">${t}×</text>`);
+  rows.forEach((r, i) => {
+    const y = top + i * rowH + rowH / 2;
+    svg += `<rect class="hit" data-i="${i}" x="0" y="${y - rowH / 2}" width="${W}" height="${rowH}" rx="6"/>` +
+      `<text class="nm" x="0" y="${y + 4}" pointer-events="none">${esc(name(r.kind))}</text>` +
+      (r.lo != null ? `<line class="rng" x1="${x(r.lo)}" x2="${x(r.hi)}" y1="${y}" y2="${y}" pointer-events="none"/>` : "") +
+      `<circle class="pt" cx="${x(r.ratio)}" cy="${y}" r="5" pointer-events="none"/>` +
+      `<text class="val" x="${W}" y="${y + 4}" text-anchor="end" pointer-events="none">${r.ratio.toFixed(r.ratio < 0.95 ? 2 : 1)}×</text>`;
+  });
+  svg += `<text x="${x(1)}" y="${top - 0}" text-anchor="middle" dy="-1" style="font-size:10px">in line</text></svg>`;
+  const chart = document.getElementById("crash-chart"); chart.innerHTML = svg;
+  const tip = document.getElementById("crash-tip");
+  chart.querySelectorAll(".hit").forEach(h => {
+    h.onmouseenter = h.onmousemove = ev => {
+      const r = rows[+h.dataset.i], b = box.getBoundingClientRect();
+      tip.innerHTML = `<b>${esc(name(r.kind))}</b><br>${r.crashes} crash${r.crashes === 1 ? "" : "es"} = ${r.crash_share}% of crashes<br>` +
+        `${r.passes.toLocaleString()} passes = ${r.pass_share}% of passes<br>Ratio ${r.ratio}× ` +
+        (r.lo != null ? `(95% range ${r.lo}–${r.hi}×)` : "");
+      tip.style.display = "block";
+      tip.style.left = Math.min(ev.clientX - b.left + 12, b.width - 250) + "px";
+      tip.style.top = (ev.clientY - b.top + 14) + "px";
+    };
+    h.onmouseleave = () => tip.style.display = "none";
+  });
+  document.getElementById("crash-rows").innerHTML = d.rows.map(r =>
+    `<tr><td><b>${esc(name(r.kind))}</b></td><td class="n">${r.crashes}</td>` +
+    `<td class="n" style="font-weight:400">${r.crash_share != null ? r.crash_share.toFixed(1) + "%" : "–"}</td>` +
+    `<td class="n" style="font-weight:400">${r.pass_share != null ? r.pass_share.toFixed(1) + "%" : "<span title='Our cameras cannot tell these from private Model Ys'>not seen</span>"}</td>` +
+    `<td class="n" style="font-weight:400">${r.stopped} of ${r.crashes}</td></tr>`).join("");
+  // When the first true monthly rate appears: NHTSA publishes on the 15th, and a month is complete one release later.
+  const first = d.monthly.length ? null : (() => { const m = new Date(d.pass_from + "T12:00:00Z");
+    const rel = new Date(Date.UTC(m.getUTCFullYear(), m.getUTCMonth() + 2, 15));
+    return `the first, for ${MONTH(d.pass_from.slice(0, 8) + "01")}, comes after NHTSA's ${rel.toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" })} release`; })();
+  const latest = d.monthly.length ? d.monthly.filter(m => m.month === d.monthly[d.monthly.length - 1].month) : [];
+  document.getElementById("crash-note").innerHTML =
+    (latest.length ? `<b>Crashes per 1,000 passes, ${MONTH(latest[0].month)}:</b> ` +
+      latest.map(m => `${esc(name(m.kind))} ${m.per_1000}`).join(" · ") + ".<br><br>"
+      : `<b>Crashes per 1,000 passes</b> needs crash and camera data for the same month: ${first}.<br><br>`) +
+    "Read with care: many crashes happen while the robotaxi is stopped (often rear-ended), so a crash is not always its fault. " +
+    "A pass is not a mile: fleets that circle downtown, where the cameras are, collect more passes per mile. " +
+    "Our Cybercab detection is the least checked of the three, and if it misses Cybercabs more often, their ratio is too high. " +
+    "Tesla's Model Y robotaxis look like private cars to our cameras, so they get no ratio. " +
+    "Locations in NHTSA's reports are withheld, so this is citywide, not per street. Data: " +
+    `<a href="https://www.nhtsa.gov/laws-regulations/standing-general-order-crash-reporting" target="_blank" rel="noopener" style="color:var(--series-1)">NHTSA crash reporting</a>.`;
+}
+
 async function showCamera(id, fly) {
   state.selected = id;
   const c = state.data.cameras.find(x => x.id === id); if (!c) return;
@@ -456,7 +550,7 @@ async function showCamera(id, fly) {
   });
 }
 
-load();
+load(); crashPanel();
 setInterval(load, 60000);
 setInterval(render, 20000);   // keeps "x min ago" current and drops bubbles once they pass 5 minutes
 </script>

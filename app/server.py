@@ -218,6 +218,58 @@ def camera_detail(cam, hours, cutoff, kind="all"):
         for r in rows]}
 
 
+def wilson(x, n, z=1.96):
+    """95% range for a share x/n (Wilson score interval)."""
+    if not n:
+        return None, None
+    p = x / n
+    d = 1 + z * z / n
+    mid, half = (p + z * z / (2 * n)) / d, z * ((p * (1 - p) / n + z * z / (4 * n * n)) ** 0.5) / d
+    return max(0.0, mid - half), min(1.0, mid + half)
+
+
+def crash_rates():
+    """Austin robotaxi crashes (NHTSA reports) against our camera passes (dbt: agg_av_crash_vs_exposure,
+    agg_av_crash_rates, fct_av_crashes). The range is for the crash share only: pass shares come from
+    thousands of passes, so their own uncertainty is much smaller."""
+    conn = db()
+    rows = conn.q(f"SELECT kind, crash_months_from, crash_months_to, crashes, crash_share_pct, passes, "
+                  f"pass_share_pct, crash_to_pass_ratio FROM {MARTS}.agg_av_crash_vs_exposure").fetchall()
+    if not rows:
+        conn.conn.close()
+        return {"rows": [], "monthly": []}
+    frm, to = rows[0][1], rows[0][2]
+    extra = {k: (s, i) for k, s, i in conn.q(
+        f"SELECT coalesce(our_kind, CASE WHEN company = 'Tesla' THEN 'tesla_model_y' ELSE lower(company) END), "
+        f"count(*) FILTER (WHERE robotaxi_was_stopped), count(*) FILTER (WHERE has_injury) "
+        f"FROM {MARTS}.fct_av_crashes WHERE incident_month BETWEEN %s AND %s "
+        f"AND company IN ('Waymo', 'Zoox', 'Tesla') GROUP BY 1", (frm, to)).fetchall()}
+    days = conn.q(f"SELECT min(local_date), max(local_date), count(DISTINCT local_date) FROM {MARTS}.fct_robotaxi_passes "
+                  f"WHERE cutoff = 0.9 AND area = 'Austin'").fetchone()
+    monthly = conn.q(f"SELECT month, kind, crashes, passes_est, crashes_per_1000_passes FROM {MARTS}.agg_av_crash_rates "
+                     f"WHERE crashes_per_1000_passes IS NOT NULL ORDER BY month, kind").fetchall()
+    conn.conn.close()
+    n = sum(r[3] for r in rows if r[5] is not None)
+    out = []
+    for k, _, _, crashes, cshare, passes, pshare, ratio in rows:
+        lo = hi = None
+        if passes and pshare:
+            a, b = wilson(crashes, n)
+            lo, hi = round(a / (float(pshare) / 100), 2), round(b / (float(pshare) / 100), 2)
+        st, inj = extra.get(k, (0, 0))
+        out.append({"kind": k, "crashes": crashes, "crash_share": float(cshare) if cshare is not None else None,
+                    "passes": passes, "pass_share": float(pshare) if pshare is not None else None,
+                    "ratio": float(ratio) if ratio is not None else None, "lo": lo, "hi": hi,
+                    "stopped": st, "injury": inj})
+    order = {"waymo": 0, "zoox": 1, "cybercab": 2, "tesla_model_y": 3}
+    out.sort(key=lambda r: order.get(r["kind"], 9))
+    return {"crash_from": frm.isoformat(), "crash_to": to.isoformat(),
+            "pass_from": days[0].isoformat() if days[0] else None, "pass_to": days[1].isoformat() if days[1] else None,
+            "pass_days": days[2], "rows": out,
+            "monthly": [{"month": m.isoformat(), "kind": k, "crashes": c, "passes_est": int(p) if p is not None else None,
+                         "per_1000": float(r)} for m, k, c, p, r in monthly]}
+
+
 def set_heading(cam, heading):
     if heading is not None:
         heading = float(heading) % 360
@@ -358,7 +410,7 @@ class H(BaseHTTPRequestHandler):
             if u.path == "/api/label_stats":
                 return self.send(200, label_stats())
             api = {"/api/footprint": lambda: footprint(), "/api/density": lambda: density(),
-                   "/api/summary": lambda: summary(hours, cutoff, kind),
+                   "/api/summary": lambda: summary(hours, cutoff, kind), "/api/crashes": lambda: crash_rates(),
                    "/api/camera": lambda: camera_detail(q["id"], hours, cutoff, kind)}
             if u.path in api:
                 body = api[u.path]()
