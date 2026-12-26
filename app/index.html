@@ -260,7 +260,7 @@ let seenSpots = new Map();          // camera id -> streak already shown, so onl
 const radius = p => p ? 5 + 4 * Math.sqrt(p) : 3;
 const img = p => "/img/" + p.replaceAll("\\", "/");
 const ago = iso => { if (!iso) return "–"; const m = Math.round((Date.now() - new Date(iso)) / 60000);
-  return m < 1 ? "now" : m < 60 ? m + " min ago" : m < 1440 ? Math.round(m / 60) + " h ago" : Math.round(m / 1440) + " d ago"; };
+  return m < 1 ? "just now" : m < 60 ? m + " min ago" : m < 1440 ? Math.round(m / 60) + " h ago" : Math.round(m / 1440) + " d ago"; };
 const t = iso => new Date(iso).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const label = c => c.street ? `${c.street}` : c.name;
@@ -325,7 +325,7 @@ function render() {
   document.getElementById("t-last").textContent = ago(last);
   const span = state.hours === "0" ? "all time" : state.hours === "1" ? "last hour" : state.hours === "24" ? "last 24 hours" : "last 7 days";
   document.getElementById("sub").textContent =
-    `${span} · collecting since ${t(d.totals.collecting_since)} · latest frame ${ago(d.totals.latest_frame)} · refreshes every minute`;
+    `${span} · collecting since ${t(d.totals.collecting_since)} · latest picture ${ago(d.totals.latest_frame)} · counts updated ${ago(d.totals.counts_built_at)} (about every 2 min)`;
   document.getElementById("area-label").textContent = "· " + { Austin: "Austin", SF: "San Francisco", LA: "Los Angeles" }[state.area];
 
   layer.clearLayers();
