@@ -84,3 +84,46 @@ rather than a detection fault.
 
 **Still uneven:** about 84% of Cybercabs are counted by day against about 60% of Waymo, Zoox and Avride, and about
 a third at night. Next steps for consistency: more night training crops, and re-running this test on new days.
+
+## Evening out detection (Dec 27, 2026, second pass)
+
+Goal: count Waymo, Zoox and Avride at about the same rate as Cybercabs (about 84% by day).
+
+**Where the misses were.** Looking at the held-out robotaxis the score missed showed two clear daytime Waymos at
+0.10 (one with a big date stamp burned into the picture), Waymos at dawn lit only by headlights, and many Zoox and
+Waymos sitting at 0.5–0.9, just under the cutoff.
+
+**More labels.** Two rounds of hard-example mining: unlabeled Austin crops scoring 0.05–0.9 ranked by how much they
+look like known robotaxis (CLIP similarity to hand-labeled robotaxis minus similarity to hand-labeled ordinary cars),
+then labeled by eye. 351 new hand labels (now 1,164): most were real robotaxis just under the cutoff, and at night
+many real Waymos behind headlight glare scored 0.07–0.4. Hand labels are now weighted 8×.
+
+**Cutoff.** The new score's intercept is shifted so a stored 0.9 means a raw 0.8 (`SHIFT` in
+`train_robotaxi_camera.py`), which lowers the bar for Waymo, Zoox and Avride only; the Cybercab score is unchanged
+and no Cybercab passes were relabeled. The map's cutoff stays 0.9.
+
+**Checks.**
+
+| | Before (first Dec 27 retrain) | After |
+|---|---|---|
+| Held-out sample, day: share counted | ~60% | ~72% |
+| Held-out sample, night: share counted | ~32% | ~48% |
+| Saved crops: passes added vs dropped, day | | +953 / −6 (+33%) |
+| Saved crops: passes added vs dropped, night | | +226 / −1 (+30%) |
+| Added passes that are real (48 random each, by eye) | | day ~87%, night ~90% |
+
+The held-out sample is small (each crop stands for hundreds of sightings), so it moves in big steps. The second
+measure scales the old recall by the real passes gained: about 78% by day and 41% at night. Taken together: about
+72–78% of Waymo, Zoox and Avride counted by day (against about 84% of Cybercabs) and about 40–48% at night, with
+about 92% of daytime counts and about 98% of night counts real. Most of the passes it drops are ordinary cars with
+roof boxes or taxi signs.
+
+Retraining the company split with the new labels made Avride worse (4 of 10 held-out Avrides right instead of 6),
+so `brand_probe.npz` and its training rows are unchanged.
+
+**Result on the map (Austin, last 7 days, cutoff 0.9, every saved crop re-scored):** 9,077 passes: Waymo 4,654
+(51%), Zoox 2,270 (25%), Cybercab 1,619 (18%), Avride 534 (6%). Robotaxis are about 0.9% of moving vehicles over
+the week and 1.1% in the last 24 hours.
+
+**Still uneven:** night stays at well under half for every company (glare and dark crops), and passes before Dec 27
+stay lower than after because missed robotaxis mostly had no saved crop to re-score.

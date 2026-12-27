@@ -1,6 +1,7 @@
 """Rebuild the camera-crop robotaxi scorers from robotaxi_labels.json (Dec 27, 2026):
   av_probe.npz     sensor-kit robotaxi (Waymo, Zoox, Avride) vs not: logistic on CLIP ViT-B-32 embeddings,
-                   C=4, classes balanced, hand-labeled crops weighted 4x (they are the hard cases)
+                   C=4, classes balanced, hand-labeled crops weighted 8x (they are the hard cases);
+                   intercept shifted so a 0.9 score means a raw 0.8, which evens out detection with Cybercab
   brand_probe.npz  Waymo / Zoox / Avride among sensor-kit robotaxis: 3-class logistic, C=2, balanced
 Run:  python -E -P train_robotaxi_camera.py   (needs the database and the saved crops)
 See WAYMO_ZOOX_ACCURACY.md for how the labels were made and how the scorers were tested."""
@@ -28,12 +29,13 @@ for i in range(0, len(ok), 64):
     emb.update(zip(part, e.numpy()))
 
 rows = [(d, 1, 1.0) for d in lab["robotaxi"]] + [(d, 0, 1.0) for d in lab["not_robotaxi"]] + \
-       [(d, int(v in "WZAO"), 4.0) for d, v in hand.items()]
+       [(d, int(v in "WZAO"), 8.0) for d, v in hand.items()]
 rows = [r for r in rows if r[0] in emb]
 X = np.stack([emb[d] for d, _, _ in rows]); y = np.array([c for _, c, _ in rows]); w = np.array([x for _, _, x in rows])
 w[y == 1] *= (y == 0).sum() / (y == 1).sum()
 clf = LogisticRegression(C=4.0, max_iter=8000).fit(X, y, sample_weight=w)
-np.savez(os.path.join(HERE, "av_probe.npz"), coef=clf.coef_[0], intercept=clf.intercept_[0], mode="camera")
+SHIFT = np.log(0.9 / 0.1) - np.log(0.8 / 0.2)   # raw 0.8 -> stored 0.9 (see WAYMO_ZOOX_ACCURACY.md)
+np.savez(os.path.join(HERE, "av_probe.npz"), coef=clf.coef_[0], intercept=clf.intercept_[0] + SHIFT, mode="camera")
 print(f"av_probe.npz: {int(y.sum())} robotaxi and {int(len(y) - y.sum())} other crops")
 
 B = [(d, j) for j, c in enumerate(("waymo", "zoox", "avride")) for d in lab["brand"][c] if d in emb]

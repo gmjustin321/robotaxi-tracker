@@ -24,23 +24,26 @@ assumes each company's mix of activity didn't change much in between.
 
 | Kind | Crashes Aug–Oct 2026 | Share of crashes | Camera passes | Share of passes | Crashes ÷ pass share | 95% range |
 |---|---|---|---|---|---|---|
-| Waymo | 35 | 63.6% | 3,317 | 50.7% | **1.26** | 0.99–1.48 |
-| Zoox | 1 | 1.8% | 1,312 | 20.1% | **0.09** | 0.02–0.48 |
-| Avride | 4 | 7.3% | 375 | 5.7% | **1.27** | 0.50–3.03 |
-| Cybercab | 15 | 27.3% | 1,538 | 23.5% | **1.16** | 0.74–1.71 |
+| Waymo | 35 | 63.6% | 4,654 | 51.3% | **1.24** | 0.98–1.46 |
+| Zoox | 1 | 1.8% | 2,270 | 25.0% | **0.07** | 0.01–0.38 |
+| Avride | 4 | 7.3% | 534 | 5.9% | **1.24** | 0.49–2.93 |
+| Cybercab | 15 | 27.3% | 1,619 | 17.8% | **1.53** | 0.97–2.26 |
 | Tesla Model Y | 11 | – | – | – | not measurable | |
 
 1.0 = crashes in line with how often we see that company. The range covers the crash count only.
 
-**What it suggests:** Waymo shows up in somewhat more crashes than its share of passes (1.26×, the range just
-touches 1), Cybercabs and Avride about as many as their presence predicts (Avride's range is wide: 4 crashes), and
-Zoox far fewer.
+**What it suggests:** Waymo and Cybercabs show up in more crashes than their share of passes (1.24× and 1.53×; both
+ranges just touch 1), Avride about as many as its presence predicts (wide range: 4 crashes), and Zoox far fewer.
 
 **Update (Dec 27, 2026):** passes now come from the retrained Waymo/Zoox/Avride scorer
 ([WAYMO_ZOOX_ACCURACY.md](WAYMO_ZOOX_ACCURACY.md)), which counts more Waymos and Zoox and splits out Avride (before,
 Avrides were counted as Waymos). Pass days are Dec 20–27. Waymo moved from 1.33× to 1.26×, Cybercab from 0.97× to
 1.16×. Detection is still not equal across companies: about 84% of Cybercabs vs about 60% of the others by day, so
 Cybercab's pass share is still a bit high relative to the others and its ratio a bit low.
+
+**Update 2 (Dec 27, 2026):** a second retrain evened detection out (about 72–78% of Waymo, Zoox and Avride counted by
+day, against about 84% of Cybercabs; see WAYMO_ZOOX_ACCURACY.md). The others gained passes, so Cybercab's share fell
+from 23.5% to 17.8% and its ratio rose from 1.16× to 1.53×; Waymo 1.26× → 1.24×, Zoox 0.09× → 0.07×.
 
 **Correction (Dec 26, 2026):** the first version of this table said Cybercabs were in about 6× more crashes. That
 came from our detector missing about 9 in 10 Cybercabs, so their share of passes was far too low (161 passes).
@@ -54,8 +57,8 @@ days give 1,470 Cybercab passes, and the ratio falls to about 1×.
 - **A pass is not a mile.** Companies that circle downtown, where the cameras are, get more passes per mile driven.
   This may explain part of Zoox's low ratio.
 - **Detection differs by company.** The retrained Cybercab scorer finds about 84% of Cybercab sightings in a
-  hand-checked test, with about 98% of its hits real. Waymo and Zoox recall at night is weaker and not fully
-  measured. A company we miss more often looks like it crashes more than it does.
+  hand-checked test, with about 98% of its hits real; Waymo, Zoox and Avride about 72–78% by day. At night every
+  company is counted less often (about 40–48%). A company we miss more often looks like it crashes more than it does.
 - **Fleets change.** Tesla's Austin crashes jumped in October 2026 (19, up from 1–5 a month), likely more Cybercabs on
   the road. If the fleet grew after October, December's pass share overstates its Aug–Oct share and the real ratio
   is even higher; if it shrank, lower.
