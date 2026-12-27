@@ -10,8 +10,8 @@ Commands
   python -E -P collector.py geocode       add street / city / state / ZIP to cameras missing them
   python -E -P collector.py stats         counts so far
   python -E -P collector.py backfill-direction   add travel direction to likely-AV sightings saved earlier
-  python -E -P collector.py build-cybercab       train the Tesla Cybercab scorer from refs_cybercab
-  python -E -P collector.py backfill-cybercab    add the Cybercab score to crops saved earlier
+  python -E -P collector.py build-cybercab       first Cybercab scorer, from press photos (now train_cybercab_camera.py)
+  python -E -P collector.py backfill-cybercab    add the Cybercab score to crops saved earlier (--all: re-score all)
   python -E -P collector.py build-brand          train the Waymo-or-Zoox scorer from refs
   python -E -P collector.py backfill-brand       add Waymo-or-Zoox to crops saved earlier
 
@@ -424,7 +424,10 @@ class Models:
             self.cc = None
             if os.path.exists(cc):
                 z = np.load(cc)
-                self.cc = (torch.tensor(z["text"]), int(z["n_pos"]), z["coef"], float(z["intercept"]))
+                if "mode" in z and str(z["mode"]) == "camera":   # trained on real camera crops (train_cybercab_camera.py)
+                    self.cc = (None, 0, z["coef"], float(z["intercept"]))
+                else:                                              # first version: press photos + a text check
+                    self.cc = (torch.tensor(z["text"]), int(z["n_pos"]), z["coef"], float(z["intercept"]))
             br = os.path.join(HERE, "brand_probe.npz")
             self.brand = None
             if os.path.exists(br):
@@ -449,9 +452,12 @@ class Models:
         cyber = np.zeros(len(crops))
         if self.cc is not None:
             text, n_pos, coef, icpt = self.cc
-            with torch.no_grad():
-                czs = (100 * e @ text.T).softmax(dim=-1)[:, :n_pos].sum(dim=1).numpy()
-            cyber = (czs / (1 + np.exp(-(e.numpy() @ coef + icpt)))) ** 0.5
+            if text is None:
+                cyber = 1 / (1 + np.exp(-(e.numpy() @ coef + icpt)))
+            else:
+                with torch.no_grad():
+                    czs = (100 * e @ text.T).softmax(dim=-1)[:, :n_pos].sum(dim=1).numpy()
+                cyber = (czs / (1 + np.exp(-(e.numpy() @ coef + icpt)))) ** 0.5
         zoox = [None] * len(crops)
         if self.brand is not None:   # Waymo or Zoox: average of the zero-shot check and the trained one
             text, n_w, coef, icpt = self.brand
@@ -824,10 +830,11 @@ def cmd_build_cybercab():
         p, q = final[m & (Y == 1)], final[m & (Y == 0)]
         print(f"  {name}: Cybercabs >= 0.5: {(p >= .5).sum()}/{len(p)}   others >= 0.5: {(q >= .5).sum()}/{len(q)}")
     clf = LogisticRegression(C=2.0, max_iter=3000, class_weight="balanced").fit(E, Y)
-    np.savez(os.path.join(HERE, "cybercab_probe.npz"), coef=clf.coef_[0], intercept=clf.intercept_[0], text=t,
+    # The collector now uses train_cybercab_camera.py's scorer (cybercab_probe.npz); this first version is kept for comparison.
+    np.savez(os.path.join(HERE, "cybercab_probe_prototype.npz"), coef=clf.coef_[0], intercept=clf.intercept_[0], text=t,
              n_pos=len(CYBERCAB_POS))
     print(f"cybercab scorer trained on {n} photos ({sum(y)} Cybercab; {missed} Cybercab photos had no usable car box)"
-          f" -> cybercab_probe.npz")
+          f" -> cybercab_probe_prototype.npz")
 
 
 def cmd_build_brand():
@@ -911,14 +918,19 @@ def cmd_backfill_brand(db, batch=64):
     print("done", done)
 
 
-def cmd_backfill_cybercab(db, batch=64):
-    """Score every saved crop for Cybercab (crops saved before the Cybercab score existed)."""
+def cmd_backfill_cybercab(db, batch=64, rescore=False, since=None, csv_out=None):
+    """Score saved crops for Cybercab: those without a score, or with --all every saved crop (after the scorer
+    changed), optionally only those captured at or after --since. --csv writes id,score lines instead of updating."""
     from PIL import Image
     add_columns(db)
     m = Models()
-    rows = db.q("SELECT id, crop_path FROM detections WHERE cybercab_score IS NULL AND crop_path IS NOT NULL "
-                "ORDER BY id").fetchall()
-    print(len(rows), "saved crops to score")
+    where = ["crop_path IS NOT NULL"] + ([] if rescore else ["cybercab_score IS NULL"])
+    args = ()
+    if since:
+        where.append("captured_at >= %s"); args = (since,)
+    rows = db.q(f"SELECT id, crop_path FROM detections WHERE {' AND '.join(where)} ORDER BY id", args).fetchall()
+    print(len(rows), "saved crops to score", flush=True)
+    out = open(csv_out, "w") if csv_out else None
     done = 0
     for i in range(0, len(rows), batch):
         part = [(r[0], os.path.join(DATA, r[1])) for r in rows[i:i + batch]]
@@ -926,7 +938,10 @@ def cmd_backfill_cybercab(db, batch=64):
         if not part:
             continue
         for (det, _), s in zip(part, m.score([Image.open(p).convert("RGB") for _, p in part])):
-            db.q("UPDATE detections SET cybercab_score=%s WHERE id=%s", (round(s[5], 4), det))
+            if out:
+                out.write(f"{det},{round(s[5], 4)}\n")
+            else:
+                db.q("UPDATE detections SET cybercab_score=%s WHERE id=%s", (round(s[5], 4), det))
         db.conn.commit(); done += len(part)
         if done % 1280 < batch:
             print(f"  {done}/{len(rows)}", flush=True)
@@ -977,6 +992,9 @@ def main():
     ap.add_argument("--limit", type=int, default=0, help="only the first N cameras (testing)")
     ap.add_argument("--only", default="", help="only cameras whose id starts with this, e.g. ATX- or CT-")
     ap.add_argument("--interval", type=int, default=180, help="seconds between cycles")
+    ap.add_argument("--all", action="store_true", help="backfill-cybercab: re-score every saved crop, not only unscored")
+    ap.add_argument("--since", default=None, help="backfill-cybercab: only crops captured at or after this time")
+    ap.add_argument("--csv", default=None, help="backfill-cybercab: write id,score to this file instead of updating")
     a = ap.parse_args()
     if a.cmd == "build-probe":
         return cmd_build_probe()
@@ -992,7 +1010,7 @@ def main():
     elif a.cmd == "backfill-direction":
         cmd_backfill_direction(db)
     elif a.cmd == "backfill-cybercab":
-        cmd_backfill_cybercab(db)
+        cmd_backfill_cybercab(db, rescore=a.all, since=a.since, csv_out=a.csv)
     elif a.cmd == "backfill-brand":
         cmd_backfill_brand(db)
     elif a.cmd == "cameras":

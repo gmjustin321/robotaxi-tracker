@@ -24,15 +24,20 @@ assumes each company's mix of activity didn't change much in between.
 
 | Kind | Crashes Aug–Oct 2026 | Share of crashes | Camera passes | Share of passes | Crashes ÷ pass share | 95% range |
 |---|---|---|---|---|---|---|
-| Waymo | 35 | 68.6% | 2,417 | 70.5% | **0.97** | 0.78–1.13 |
-| Zoox | 1 | 2.0% | 850 | 24.8% | **0.08** | 0.01–0.42 |
-| Cybercab | 15 | 29.4% | 161 | 4.7% | **6.3** | 4.0–9.2 |
+| Waymo | 35 | 68.6% | 2,511 | 51.8% | **1.33** | 1.06–1.54 |
+| Zoox | 1 | 2.0% | 870 | 17.9% | **0.11** | 0.02–0.58 |
+| Cybercab | 15 | 29.4% | 1,470 | 30.3% | **0.97** | 0.62–1.42 |
 | Tesla Model Y | 11 | – | – | – | not measurable | |
 
 1.0 = crashes in line with how often we see that company. The range covers the crash count only.
 
-**What it suggests:** Waymo crashes about as often as its presence predicts. Cybercabs show up in about 6× more
-crashes than their share of passes, and Zoox far fewer.
+**What it suggests:** Waymo shows up in somewhat more crashes than its share of passes (1.3×), Cybercabs about as
+many as their presence predicts, and Zoox far fewer.
+
+**Correction (Dec 26, 2026):** the first version of this table said Cybercabs were in about 6× more crashes. That
+came from our detector missing about 9 in 10 Cybercabs, so their share of passes was far too low (161 passes).
+After retraining the Cybercab scorer on real camera crops ([CYBERCAB_RETRAIN.md](CYBERCAB_RETRAIN.md)) the same
+days give 1,470 Cybercab passes, and the ratio falls to about 1×.
 
 **What softens it:**
 - **Most of these crashes are minor and often not the robotaxi's fault.** About half of Cybercab crashes (7 of 15)
@@ -40,9 +45,9 @@ crashes than their share of passes, and Zoox far fewer.
   crashes are parking-lot or curb bumps at under 5 mph.
 - **A pass is not a mile.** Companies that circle downtown, where the cameras are, get more passes per mile driven.
   This may explain part of Zoox's low ratio.
-- **Detection differs by company.** Cybercab precision at 0.9 is uncertain (only 1 clear crop in the accuracy
-  sample), and how many robotaxis the model misses (recall) isn't measured. If Cybercabs are missed more often than
-  Waymos, the Cybercab ratio is too high.
+- **Detection differs by company.** The retrained Cybercab scorer finds about 84% of Cybercab sightings in a
+  hand-checked test, with about 98% of its hits real. Waymo and Zoox recall at night is weaker and not fully
+  measured. A company we miss more often looks like it crashes more than it does.
 - **Fleets change.** Tesla's Austin crashes jumped in October 2026 (19, up from 1–5 a month), likely more Cybercabs on
   the road. If the fleet grew after October, December's pass share overstates its Aug–Oct share and the real ratio
   is even higher; if it shrank, lower.

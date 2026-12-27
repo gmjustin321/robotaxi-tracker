@@ -173,8 +173,9 @@
       beats its roof-sensor score; otherwise a second check decides Waymo or Zoox from its shape (a Waymo SUV or van
       with a roof dome, or Zoox's boxy pod). On reference photos it was right 87 times in 90, and about 85% of the
       time once they were shrunk and darkened to look like camera crops.<br><br>
-      <b>Cybercabs</b> have no roof sensors, so they get their own score from their shape; the score shown is
-      whichever is higher. Tesla's Model Y robotaxis look like any private Model Y from a traffic camera and
+      <b>Cybercabs</b> have no roof sensors, so they get their own score, trained on real Cybercab crops from these
+      cameras (since Dec 26; the first version, trained on press photos, missed about 9 in 10). In a hand-checked
+      test it finds about 84% of Cybercabs at the 0.9 cutoff. The score shown is whichever is higher. Tesla's Model Y robotaxis look like any private Model Y from a traffic camera and
       are <b>not counted</b>. The share is passes divided by moving vehicles the cameras saw in the same time
       range; it is rough, since a parked or slow car can be seen more than once.<br><br>
       <b>Direction</b> comes from video where a camera has it (the car is followed for 0.6 s), otherwise from which
@@ -436,7 +437,7 @@ function leaderboard(d, cams) {
   document.getElementById("lb-note").innerHTML = "Fleet sizes are the latest published counts, not live; hover one for its " +
     "source. “Per 100 cars” is passes ÷ fleet × 100. It favours fleets that drive where the cameras are (mostly " +
     "downtown) and is low for Cybercabs, whose count is every one registered in Texas. Detection also misses more " +
-    "at night and more Cybercabs than Waymos, so treat it as a rough comparison.";
+    "at night, so treat it as a rough comparison.";
 }
 
 // Crash panel: each company's share of Austin robotaxi crashes (NHTSA reports) divided by its share of our camera
@@ -501,7 +502,8 @@ async function crashPanel() {
       : `<b>Crashes per 1,000 passes</b> needs crash and camera data for the same month: ${first}.<br><br>`) +
     "Read with care: many crashes happen while the robotaxi is stopped (often rear-ended), so a crash is not always its fault. " +
     "A pass is not a mile: fleets that circle downtown, where the cameras are, collect more passes per mile. " +
-    "Our Cybercab detection is the least checked of the three, and if it misses Cybercabs more often, their ratio is too high. " +
+    "A company our cameras miss more often looks like it crashes more than it does: until Dec 26 we missed about 9 in 10 " +
+    "Cybercabs, which made their ratio look like 6× instead of about 1×. " +
     "Tesla's Model Y robotaxis look like private cars to our cameras, so they get no ratio. " +
     "Locations in NHTSA's reports are withheld, so this is citywide, not per street. Data: " +
     `<a href="https://www.nhtsa.gov/laws-regulations/standing-general-order-crash-reporting" target="_blank" rel="noopener" style="color:var(--series-1)">NHTSA crash reporting</a>.`;

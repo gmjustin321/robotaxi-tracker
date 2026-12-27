@@ -9,8 +9,9 @@ and how often they drive on a live map.
 
 ## What it found (Austin, Dec 2026)
 
-- Robotaxis are about **0.4% of the moving vehicles** that central Austin's traffic cameras see.
-- **Waymo makes up about 70%** of robotaxi passes, Zoox about a quarter, Tesla's Cybercab the rest.
+- Robotaxis are about **0.7% of the moving vehicles** that central Austin's traffic cameras see (0.4% before Cybercabs were counted properly).
+- **Waymo makes up about half** of robotaxi passes, Tesla's Cybercab about 30% and Zoox under a fifth. (Before the
+  Cybercab scorer was retrained on camera crops on Dec 26, it missed ~9 in 10 Cybercabs: [CYBERCAB_RETRAIN.md](CYBERCAB_RETRAIN.md).)
 - Detection gets much weaker at night: about two thirds of the vehicles it flags at night are too dark or blurry to judge.
 
 ## How it works
@@ -55,7 +56,8 @@ The company is right 96% of the time. Not measured yet: how many robotaxis the m
 
 NHTSA's self-driving crash reports for Austin, joined with our pass counts (`load_nhtsa.py`, details in
 [CRASH_RATES.md](CRASH_RATES.md)). First comparison, Aug–Oct 2026 crashes against December passes: Waymo is
-involved in crashes about in line with how often we see it (0.97×), Cybercabs about 6× more, Zoox far fewer. A true
+involved in crashes somewhat more than its share of passes (1.3×), Cybercabs about in line (0.97×), Zoox far fewer.
+(An earlier "Cybercabs 6×" came from undercounting Cybercabs; see CYBERCAB_RETRAIN.md.) A true
 monthly rate per 1,000 passes starts with NHTSA's Feb 2027 release.
 
 ## Stack
@@ -90,6 +92,7 @@ of the City of Austin and Caltrans; street names from OpenStreetMap (Nominatim);
 | `llm_label.py` | Claude labeling layer |
 | `accuracy_test.py`, `retrain.py` | accuracy measurement and retraining experiments |
 | `load_nhtsa.py`, `CRASH_RATES.md` | NHTSA crash reports loader and the crash-rate analysis |
+| `train_cybercab_camera.py`, `cybercab_labels.json`, `CYBERCAB_RETRAIN.md` | Cybercab scorer trained on real camera crops, its labels, and the before/after test |
 | `dbt/` | dbt project: sources, staging, intermediate, marts, tests |
 | `app/` | map server and pages |
 | `docker/`, `docker-compose.yml`, `Dockerfile*` | containers, server setup, public HTTPS |
