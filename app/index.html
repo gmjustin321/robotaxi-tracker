@@ -172,8 +172,8 @@
       The <b>vehicle</b> filter splits robotaxis by company. A vehicle is a Cybercab if its Cybercab shape score
       beats its roof-sensor score; otherwise a second check decides Waymo, Zoox or Avride from its shape (a Waymo
       Jaguar or van with a roof dome, Zoox's boxy pod, or Avride's white-and-lavender Hyundai Ioniq 5). Both checks
-      were retrained on hand-labeled crops from these cameras on Dec 27: in a hand-checked test the roof-sensor
-      score finds about 60% of Waymo, Zoox and Avride sightings by day and about a third at night (before: about
+      were retrained on hand-labeled crops from these cameras on Dec 27: in hand-checked tests the roof-sensor
+      score finds about 72–78% of Waymo, Zoox and Avride sightings by day and about 40–48% at night (before: about
       43% and 10%), and the company split was right 77 times in 83.<br><br>
       <b>Cybercabs</b> have no roof sensors, so they get their own score, trained on real Cybercab crops from these
       cameras (since Dec 26; the first version, trained on press photos, missed about 9 in 10). In a hand-checked
@@ -505,7 +505,7 @@ async function crashPanel() {
     "Read with care: many crashes happen while the robotaxi is stopped (often rear-ended), so a crash is not always its fault. " +
     "A pass is not a mile: fleets that circle downtown, where the cameras are, collect more passes per mile. " +
     "A company our cameras miss more often looks like it crashes more than it does: until Dec 26 we missed about 9 in 10 " +
-    "Cybercabs, which made their ratio look like 6× instead of about 1×. " +
+    "Cybercabs, which made their ratio look like 6× instead of about 1.5×. " +
     "Tesla's Model Y robotaxis look like private cars to our cameras, so they get no ratio. " +
     "Locations in NHTSA's reports are withheld, so this is citywide, not per street. Data: " +
     `<a href="https://www.nhtsa.gov/laws-regulations/standing-general-order-crash-reporting" target="_blank" rel="noopener" style="color:var(--series-1)">NHTSA crash reporting</a>.`;
