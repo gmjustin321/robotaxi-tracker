@@ -16,7 +16,7 @@ COPY requirements-docker.txt .
 RUN pip install --extra-index-url https://download.pytorch.org/whl/cpu -r requirements-docker.txt
 
 # Models and trained scorers (about 600 MB), then the code
-COPY yolo11s.pt probe.npz cybercab_probe.npz brand_probe.npz ./
+COPY yolo11s.pt probe.npz cybercab_probe.npz brand_probe.npz av_probe.npz ./
 COPY weights/ weights/
 COPY collector.py llm_label.py accuracy_test.py retrain.py load_census.py load_nhtsa.py ./
 COPY app/ app/

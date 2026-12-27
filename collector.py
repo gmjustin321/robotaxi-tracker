@@ -14,6 +14,7 @@ Commands
   python -E -P collector.py backfill-cybercab    add the Cybercab score to crops saved earlier (--all: re-score all)
   python -E -P collector.py build-brand          train the Waymo-or-Zoox scorer from refs
   python -E -P collector.py backfill-brand       add Waymo-or-Zoox to crops saved earlier
+  python -E -P collector.py backfill-av          re-score saved crops with the current robotaxi and brand scorers
 
 Settings (environment variables, all optional)
   CAMPROBE_DATA    where crops and frames go        default: %USERPROFILE%\\camprobe_data
@@ -115,7 +116,7 @@ LOCATION_COLS = ["street text", "city_name text", "county text", "state text", "
 # from which way the car faces). motion_*: pixels moved over the clip and how much the box grew.
 DIRECTION_COLS = ["facing text", "facing_conf real", "travel text", "travel_source text",
                   "motion_dx real", "motion_dy real", "motion_scale real", "cybercab_score real",
-                  "zoox_prob real",
+                  "zoox_prob real", "avride_prob real",
                   # set by the labeling page and llm_label.py; created here too so a fresh database has them
                   "label_kind text", "llm_label text", "llm_kind text", "llm_conf real", "llm_reason text",
                   "llm_model text", "llm_at timestamptz"]
@@ -413,6 +414,11 @@ class Models:
         z = np.load(p)
         self.text, self.n_av = torch.tensor(z["text"]), int(z["n_av"])
         self.coef, self.icpt = z["coef"], float(z["intercept"])
+        # Sensor-kit score trained on real camera crops (Dec 2026); without it, the first zero-shot x probe score
+        self.av_cam = None
+        ap = os.path.join(HERE, "av_probe.npz")
+        if os.path.exists(ap):
+            za = np.load(ap); self.av_cam = (za["coef"], float(za["intercept"]))
         tok = open_clip.get_tokenizer("ViT-B-32")
         with torch.no_grad():
             t = []
@@ -432,7 +438,10 @@ class Models:
             self.brand = None
             if os.path.exists(br):
                 z = np.load(br)
-                self.brand = (torch.tensor(z["text"]), int(z["n_waymo"]), z["coef"], float(z["intercept"]))
+                if "mode" in z and str(z["mode"]) == "camera":   # Waymo / Zoox / Avride, trained on camera crops
+                    self.brand = (None, 0, z["coef"], z["intercept"])
+                else:                                              # first version: Waymo or Zoox, text + probe
+                    self.brand = (torch.tensor(z["text"]), int(z["n_waymo"]), z["coef"], float(z["intercept"]))
 
     def detect(self, im):
         r = self.yolo.predict(im, imgsz=1280, conf=0.25, classes=list(VEH),
@@ -449,6 +458,9 @@ class Models:
             zs = (100 * e @ self.text.T).softmax(dim=-1)[:, :self.n_av].sum(dim=1).numpy()
             fp = (100 * e @ self.facing_text.T).softmax(dim=-1).numpy()
         pr = 1 / (1 + np.exp(-(e.numpy() @ self.coef + self.icpt)))
+        avs = (zs * pr) ** 0.5
+        if self.av_cam is not None:
+            pr = avs = 1 / (1 + np.exp(-(e.numpy() @ self.av_cam[0] + self.av_cam[1])))
         cyber = np.zeros(len(crops))
         if self.cc is not None:
             text, n_pos, coef, icpt = self.cc
@@ -458,17 +470,21 @@ class Models:
                 with torch.no_grad():
                     czs = (100 * e @ text.T).softmax(dim=-1)[:, :n_pos].sum(dim=1).numpy()
                 cyber = (czs / (1 + np.exp(-(e.numpy() @ coef + icpt)))) ** 0.5
-        zoox = [None] * len(crops)
-        if self.brand is not None:   # Waymo or Zoox: average of the zero-shot check and the trained one
+        zoox, avride = [None] * len(crops), [None] * len(crops)
+        if self.brand is not None:
             text, n_w, coef, icpt = self.brand
-            with torch.no_grad():
-                bzs = (100 * e @ text.T).softmax(dim=-1)[:, n_w:].sum(dim=1).numpy()
-            zoox = (bzs + 1 / (1 + np.exp(-(e.numpy() @ coef + icpt)))) / 2
+            if text is None:         # Waymo / Zoox / Avride probabilities
+                lg = e.numpy() @ coef.T + icpt; p = np.exp(lg - lg.max(axis=1, keepdims=True)); p /= p.sum(axis=1, keepdims=True)
+                zoox, avride = p[:, 1], p[:, 2]
+            else:                    # Waymo or Zoox: average of the zero-shot check and the trained one
+                with torch.no_grad():
+                    bzs = (100 * e @ text.T).softmax(dim=-1)[:, n_w:].sum(dim=1).numpy()
+                zoox = (bzs + 1 / (1 + np.exp(-(e.numpy() @ coef + icpt)))) / 2
         names = list(FACING)
-        # (zero-shot, probe, av_score, facing, facing confidence, cybercab_score, zoox_prob)
-        return [(float(a), float(b), float((a * b) ** 0.5), names[int(f.argmax())], float(f.max()), float(cc),
-                 None if z is None else float(z))
-                for a, b, f, cc, z in zip(zs, pr, fp, cyber, zoox)]
+        # (zero-shot, probe, av_score, facing, facing confidence, cybercab_score, zoox_prob, avride_prob)
+        return [(float(a), float(b), float(v), names[int(f.argmax())], float(f.max()), float(cc),
+                 None if z is None else float(z), None if r is None else float(r))
+                for a, b, v, f, cc, z, r in zip(zs, pr, avs, fp, cyber, zoox, avride)]
 
 
 def flag(s):
@@ -707,14 +723,14 @@ def cmd_run(db, once, limit, interval, only=""):
                         travel, src = TRAVEL_FROM_FACING[s[3]], "facing"
                     db.q("INSERT INTO detections (frame_id, camera_id, captured_at, cls, conf, x1, y1, x2, y2, box_w, "
                          "box_h, crop_path, clip_zero_shot, clip_probe, av_score, facing, facing_conf, travel, "
-                         "travel_source, motion_dx, motion_dy, motion_scale, cybercab_score, zoox_prob) VALUES "
-                         "(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                         "travel_source, motion_dx, motion_dy, motion_scale, cybercab_score, zoox_prob, avride_prob) VALUES "
+                         "(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
                          (fid, c["id"], ts.isoformat(), b[0], round(b[1], 3), round(x1), round(y1), round(x2), round(y2),
                           round(x2 - x1), round(y2 - y1), rel, round(s[0], 4), round(s[1], 4), round(s[2], 4),
                           s[3], round(s[4], 3), travel, src,
                           round(mo[0], 1) if mo else None, round(mo[1], 1) if mo else None,
                           round(mo[2], 3) if mo else None, round(s[5], 4),
-                          None if s[6] is None else round(s[6], 4)))
+                          None if s[6] is None else round(s[6], 4), None if s[7] is None else round(s[7], 4)))
                 db.conn.commit()
         took = time.time() - t0
         print(f"[{dt.datetime.now():%Y-%m-%d %H:%M:%S}] cycle {cycle}: {len(cams)} cameras, "
@@ -889,9 +905,9 @@ def cmd_build_brand():
         print(f"  {name}: Waymo called Waymo {(w < .5).sum()}/{len(w)}   Zoox called Zoox {(zx >= .5).sum()}/{len(zx)}"
               f"   (zero-shot alone: {((zs[m & (Y == 0)] < .5).sum())}/{len(w)}, {((zs[m & (Y == 1)] >= .5).sum())}/{len(zx)})")
     clf = LogisticRegression(C=2.0, max_iter=3000, class_weight="balanced").fit(E, Y)
-    np.savez(os.path.join(HERE, "brand_probe.npz"), coef=clf.coef_[0], intercept=clf.intercept_[0], text=t,
+    np.savez(os.path.join(HERE, "brand_probe_prototype.npz"), coef=clf.coef_[0], intercept=clf.intercept_[0], text=t,
              n_waymo=len(BRAND_WAYMO))
-    print(f"brand scorer trained on {n} photos ({n - sum(y)} Waymo, {sum(y)} Zoox) -> brand_probe.npz")
+    print(f"brand scorer trained on {n} photos ({n - sum(y)} Waymo, {sum(y)} Zoox) -> brand_probe_prototype.npz (the collector uses the camera-trained brand_probe.npz)")
 
 
 def cmd_backfill_brand(db, batch=64):
@@ -948,6 +964,37 @@ def cmd_backfill_cybercab(db, batch=64, rescore=False, since=None, csv_out=None)
     print("done", done)
 
 
+def cmd_backfill_av(db, batch=64, since=None, csv_out=None):
+    """Re-score saved crops with the current sensor-kit and brand scorers (clip_probe, av_score, zoox_prob,
+    avride_prob), optionally only those captured at or after --since. --csv writes the scores instead of updating."""
+    from PIL import Image
+    add_columns(db)
+    m = Models()
+    where, args = ["crop_path IS NOT NULL"], ()
+    if since:
+        where.append("captured_at >= %s"); args = (since,)
+    rows = db.q(f"SELECT id, crop_path FROM detections WHERE {' AND '.join(where)} ORDER BY id", args).fetchall()
+    print(len(rows), "saved crops to score", flush=True)
+    out = open(csv_out, "w") if csv_out else None
+    done = 0
+    r4 = lambda v: None if v is None else round(v, 4)
+    for i in range(0, len(rows), batch):
+        part = [(r[0], os.path.join(DATA, r[1])) for r in rows[i:i + batch]]
+        part = [(d, p) for d, p in part if os.path.exists(p)]
+        if not part:
+            continue
+        for (det, _), s in zip(part, m.score([Image.open(p).convert("RGB") for _, p in part])):
+            v = (r4(s[1]), r4(s[2]), r4(s[6]), r4(s[7]))
+            if out:
+                out.write(f"{det},{','.join('' if x is None else str(x) for x in v)}\n")
+            else:
+                db.q("UPDATE detections SET clip_probe=%s, av_score=%s, zoox_prob=%s, avride_prob=%s WHERE id=%s", (*v, det))
+        db.conn.commit(); done += len(part)
+        if done % 1280 < batch:
+            print(f"  {done}/{len(rows)}", flush=True)
+    print("done", done)
+
+
 def cmd_backfill_direction(db, batch=64):
     """Work out which way the car faces for saved likely-AV crops recorded before direction existed."""
     from PIL import Image
@@ -986,15 +1033,15 @@ def cmd_stats(db):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("cmd", choices=["init", "cameras", "geocode", "build-probe", "run", "stats", "backfill-direction",
-                                    "build-cybercab", "backfill-cybercab", "build-brand", "backfill-brand", "cleanup"])
+                                    "build-cybercab", "backfill-cybercab", "build-brand", "backfill-brand", "backfill-av", "cleanup"])
     ap.add_argument("--once", action="store_true")
     ap.add_argument("--dry-run", action="store_true", help="cleanup: report what would be deleted, delete nothing")
     ap.add_argument("--limit", type=int, default=0, help="only the first N cameras (testing)")
     ap.add_argument("--only", default="", help="only cameras whose id starts with this, e.g. ATX- or CT-")
     ap.add_argument("--interval", type=int, default=180, help="seconds between cycles")
     ap.add_argument("--all", action="store_true", help="backfill-cybercab: re-score every saved crop, not only unscored")
-    ap.add_argument("--since", default=None, help="backfill-cybercab: only crops captured at or after this time")
-    ap.add_argument("--csv", default=None, help="backfill-cybercab: write id,score to this file instead of updating")
+    ap.add_argument("--since", default=None, help="backfill-cybercab, backfill-av: only crops captured at or after this time")
+    ap.add_argument("--csv", default=None, help="backfill-cybercab, backfill-av: write the scores to this file instead of updating")
     a = ap.parse_args()
     if a.cmd == "build-probe":
         return cmd_build_probe()
@@ -1011,6 +1058,8 @@ def main():
         cmd_backfill_direction(db)
     elif a.cmd == "backfill-cybercab":
         cmd_backfill_cybercab(db, rescore=a.all, since=a.since, csv_out=a.csv)
+    elif a.cmd == "backfill-av":
+        cmd_backfill_av(db, since=a.since, csv_out=a.csv)
     elif a.cmd == "backfill-brand":
         cmd_backfill_brand(db)
     elif a.cmd == "cameras":

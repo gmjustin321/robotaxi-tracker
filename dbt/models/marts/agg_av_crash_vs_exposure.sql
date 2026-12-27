@@ -12,13 +12,13 @@ crashes as (
            count(*) as crashes
     from {{ ref('fct_av_crashes') }} cross join w
     where incident_month between (w.last_month - interval '2 months')::date and w.last_month
-      and company in ('Waymo', 'Zoox', 'Tesla')
+      and company in ('Waymo', 'Zoox', 'Avride', 'Tesla')
     group by 1
 ),
 passes as (
     select kind, count(*) as passes
     from {{ ref('fct_robotaxi_passes') }}
-    where cutoff = {{ var('pass_cutoff') }} and area = 'Austin' and kind in ('waymo', 'zoox', 'cybercab')
+    where cutoff = {{ var('pass_cutoff') }} and area = 'Austin' and kind in ('waymo', 'zoox', 'avride', 'cybercab')
     group by 1
 ),
 j as (

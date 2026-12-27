@@ -10,7 +10,7 @@ models:
         tests: [not_null]
       - name: kind
         tests:
-          - accepted_values: {values: ['waymo', 'zoox', 'cybercab', 'other']}
+          - accepted_values: {values: ['waymo', 'zoox', 'avride', 'cybercab', 'other']}
   - name: fct_robotaxi_passes
     description: >
       One row per robotaxi pass per score cutoff. Grain = one robotaxi passing one camera. The map reads this;
@@ -26,10 +26,10 @@ models:
         tests:
           - relationships: {to: ref('dim_cameras'), field: camera_id}
       - name: kind
-        description: waymo, zoox, cybercab or other (Avride so far). Your label, else Claude at 95%+, else the scores.
+        description: waymo, zoox, avride, cybercab or other. Your label, else Claude at 95%+, else the scores.
         tests:
           - not_null
-          - accepted_values: {values: ['waymo', 'zoox', 'cybercab', 'other']}
+          - accepted_values: {values: ['waymo', 'zoox', 'avride', 'cybercab', 'other']}
       - name: kind_source
         tests:
           - accepted_values: {values: ['human', 'llm', 'model']}
@@ -88,9 +88,9 @@ models:
         tests:
           - accepted_values: {values: ['Waymo', 'Tesla', 'Zoox', 'Avride', 'Cruise', 'Other']}
       - name: our_kind
-        description: waymo, zoox or cybercab where our cameras can see that vehicle; empty otherwise.
+        description: waymo, zoox, avride or cybercab where our cameras can see that vehicle; empty otherwise.
         tests:
-          - accepted_values: {values: ['waymo', 'zoox', 'cybercab']}
+          - accepted_values: {values: ['waymo', 'zoox', 'avride', 'cybercab']}
   - name: agg_av_crash_rates
     description: Crashes per 1,000 camera passes per robotaxi kind and month, only where both data sets are complete.
     columns:

@@ -132,7 +132,7 @@
         <button data-v="0.8" aria-pressed="false">score ≥ 0.8</button><button data-v="0.9" aria-pressed="true">≥ 0.9</button><button data-v="0.95" aria-pressed="false">≥ 0.95</button>
       </div>
       <div class="seg" id="f-kind" role="group" aria-label="Vehicle">
-        <button data-v="all" aria-pressed="true">All robotaxis</button><button data-v="waymo" aria-pressed="false">Waymo</button><button data-v="zoox" aria-pressed="false">Zoox</button><button data-v="cybercab" aria-pressed="false">Cybercab</button><button data-v="other" aria-pressed="false" title="Robotaxis that are none of the three, as labeled by you or confidently by the LLM">Other</button>
+        <button data-v="all" aria-pressed="true" title="All robotaxis">All</button><button data-v="waymo" aria-pressed="false">Waymo</button><button data-v="zoox" aria-pressed="false">Zoox</button><button data-v="avride" aria-pressed="false">Avride</button><button data-v="cybercab" aria-pressed="false">Cybercab</button><button data-v="other" aria-pressed="false" title="Robotaxis that are none of these, as labeled by you or confidently by the LLM">Other</button>
       </div>
       <div class="seg" id="f-layer" role="group" aria-label="Background layer">
         <button data-v="none" aria-pressed="true">No background</button><button data-v="jobs" aria-pressed="false" title="Jobs located in each area (US Census, 2024)">Jobs</button><button data-v="residents" aria-pressed="false" title="Workers who live in each area (US Census, 2024)">Residents</button><button data-v="seen" aria-pressed="false" title="Where our cameras have seen the selected robotaxi company: an observed operating area">Where seen</button>
@@ -169,10 +169,12 @@
       camera less than 4 minutes apart count once. Scores are an automatic guess and include look-alikes; marking
       sightings below makes the counts more accurate. Austin cameras are stills every 1–5 minutes, so a robotaxi
       passing between snapshots is missed: counts are a lower bound.<br><br>
-      The <b>vehicle</b> filter splits robotaxis three ways. A vehicle is a Cybercab if its Cybercab shape score
-      beats its roof-sensor score; otherwise a second check decides Waymo or Zoox from its shape (a Waymo SUV or van
-      with a roof dome, or Zoox's boxy pod). On reference photos it was right 87 times in 90, and about 85% of the
-      time once they were shrunk and darkened to look like camera crops.<br><br>
+      The <b>vehicle</b> filter splits robotaxis by company. A vehicle is a Cybercab if its Cybercab shape score
+      beats its roof-sensor score; otherwise a second check decides Waymo, Zoox or Avride from its shape (a Waymo
+      Jaguar or van with a roof dome, Zoox's boxy pod, or Avride's white-and-lavender Hyundai Ioniq 5). Both checks
+      were retrained on hand-labeled crops from these cameras on Dec 27: in a hand-checked test the roof-sensor
+      score finds about 60% of Waymo, Zoox and Avride sightings by day and about a third at night (before: about
+      43% and 10%), and the company split was right 77 times in 83.<br><br>
       <b>Cybercabs</b> have no roof sensors, so they get their own score, trained on real Cybercab crops from these
       cameras (since Dec 26; the first version, trained on press photos, missed about 9 in 10). In a hand-checked
       test it finds about 84% of Cybercabs at the 0.9 cutoff. The score shown is whichever is higher. Tesla's Model Y robotaxis look like any private Model Y from a traffic camera and
@@ -193,9 +195,9 @@
 <script>
 const AREAS = { Austin: [[30.21, -97.79], [30.33, -97.69]], SF: [[37.70, -122.52], [37.83, -122.35]], LA: [[33.94, -118.52], [34.11, -118.23]] };
 const state = { area: "Austin", hours: "24", min: "0.9", kind: "all", layer: "none", selected: null, data: null };
-const KIND_NAME = { all: "robotaxi", waymo: "Waymo", zoox: "Zoox", cybercab: "Cybercab", other: "Other robotaxi" };
+const KIND_NAME = { all: "robotaxi", waymo: "Waymo", zoox: "Zoox", avride: "Avride", cybercab: "Cybercab", other: "Other robotaxi" };
 // "(60 Waymo · 9 Zoox · 2 Cybercab)": the split of a set of passes, leaving out kinds with none
-const split = o => { const p = ["waymo", "zoox", "cybercab", "other"].filter(k => o[k]).map(k => `${o[k]} ${KIND_NAME[k]}`);
+const split = o => { const p = ["waymo", "zoox", "avride", "cybercab", "other"].filter(k => o[k]).map(k => `${o[k]} ${KIND_NAME[k]}`);
   return p.length ? `(${p.join(" · ")})` : ""; };
 const query = () => `hours=${state.hours}&min=${state.min}&kind=${state.kind}`;
 const dark = matchMedia("(prefers-color-scheme: dark)").matches;
@@ -343,10 +345,10 @@ function render() {
   document.getElementById("t-passes").textContent = passes.toLocaleString();
   const cc = cams.reduce((s, c) => s + c.cybercab, 0), moving = cams.reduce((s, c) => s + c.moving, 0);
   const sum = k => cams.reduce((s, c) => s + (c[k] || 0), 0);
-  document.getElementById("t-cc").textContent = state.kind === "all" ? split({ waymo: sum("waymo"), zoox: sum("zoox"), cybercab: cc }) : "";
+  document.getElementById("t-cc").textContent = state.kind === "all" ? split({ waymo: sum("waymo"), zoox: sum("zoox"), avride: sum("avride"), cybercab: cc }) : "";
   document.getElementById("t-kind").textContent = KIND_NAME[state.kind] + " passes";
   document.getElementById("t-share-l").textContent = "of moving vehicles seen were " +
-    { all: "robotaxis", waymo: "Waymos", zoox: "Zoox", cybercab: "Cybercabs" }[state.kind];
+    { all: "robotaxis", waymo: "Waymos", zoox: "Zoox", avride: "Avrides", cybercab: "Cybercabs", other: "other robotaxis" }[state.kind];
   document.getElementById("t-share").textContent = moving ? (100 * passes / moving).toFixed(passes / moving < 0.01 ? 2 : 1) + "%" : "–";
   document.getElementById("t-cams").textContent = `${withAv}/${cams.length}`;
   document.getElementById("t-last").textContent = ago(last);
@@ -417,7 +419,7 @@ function render() {
 // Leaderboard: each robotaxi company ranked by passes in this area and time range, with its published fleet size
 // and passes per 100 fleet vehicles (how busy each car is, as far as these cameras can see).
 function leaderboard(d, cams) {
-  const kinds = state.kind === "all" ? ["waymo", "zoox", "cybercab", "other"] : [state.kind];
+  const kinds = state.kind === "all" ? ["waymo", "zoox", "avride", "cybercab", "other"] : [state.kind];
   const fleet = (d.fleet || {})[state.area] || {};
   const rows = kinds.map(k => ({ k, passes: cams.reduce((s, c) => s + (c[k] || 0), 0),
     cams: cams.filter(c => c[k]).length, f: fleet[k] || {} }))

@@ -21,7 +21,7 @@ cams as (
     where c.area = 'Austin' and c.lat is not null and c.frames > 0
 ),
 companies as (
-    select unnest(array['waymo', 'zoox', 'cybercab', 'other']) as kind
+    select unnest(array['waymo', 'zoox', 'avride', 'cybercab', 'other']) as kind
 ),
 passes as (
     select camera_id, kind, count(*) as passes, min(passed_at) as first_pass_at, max(passed_at) as last_pass_at

@@ -29,6 +29,7 @@ select
     case
         when company = 'Waymo'                              then 'waymo'
         when company = 'Zoox'                               then 'zoox'
+        when company = 'Avride'                             then 'avride'
         when company = 'Tesla' and model ilike '%cybercab%' then 'cybercab'
     end                                                            as our_kind,
     driver_operator_type,

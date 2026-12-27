@@ -46,11 +46,14 @@ def db():
     return collector.DB()
 
 
-KINDS = ("all", "waymo", "zoox", "cybercab", "other")   # the map's vehicle filter; other = a robotaxi you labeled as none of these
-# A sighting's kind: Cybercab if its Cybercab score beats its sensor-kit score; otherwise Waymo or Zoox by zoox_prob.
+KINDS = ("all", "waymo", "zoox", "avride", "cybercab", "other")   # the map's vehicle filter; other = a robotaxi you labeled as none of these
+# A sighting's kind: Cybercab if its Cybercab score beats its sensor-kit score; otherwise Waymo, Zoox or Avride by
+# the brand scorer (avride_prob when it is the largest of the three, else Zoox at zoox_prob >= 0.35, else Waymo).
 # The model's guess, and the kind the map uses: your label when you gave one, otherwise the guess.
 # Zoox cut at 0.35, not 0.5: checking crops by eye, real Zoox often scored 0.35-0.5 and Waymos below 0.35.
 MODEL_KIND_SQL = ("CASE WHEN coalesce(d.cybercab_score, 0) > d.av_score THEN 'cybercab' "
+                  "WHEN coalesce(d.avride_prob, 0) >= greatest(coalesce(d.zoox_prob, 0), "
+                  "1 - coalesce(d.zoox_prob, 0) - coalesce(d.avride_prob, 0)) THEN 'avride' "
                   "WHEN coalesce(d.zoox_prob, 0) >= 0.35 THEN 'zoox' ELSE 'waymo' END")
 # LLM layer (llm_label.py): Claude labels saved crops with a 0-100 confidence. The map trusts a label only at
 # LLM_CONF or above and only where you haven't labeled the crop; below that the crop waits for you.
@@ -180,12 +183,12 @@ def summary(hours, cutoff, kind="all"):
                     "city": c[6], "state": c[7], "zip": c[8], "kind": c[9], "passes": p, "sightings": s,
                     "heading": c[10], "travel": travel, "compass": with_compass(travel, c[10]),
                     "cybercab": kinds.get("cybercab", 0), "waymo": kinds.get("waymo", 0),
-                    "zoox": kinds.get("zoox", 0), "other": kinds.get("other", 0), "moving": int(moving.get(c[0]) or 0),
+                    "zoox": kinds.get("zoox", 0), "avride": kinds.get("avride", 0), "other": kinds.get("other", 0), "moving": int(moving.get(c[0]) or 0),
                     "last_seen": last.isoformat() if last else None, "streak": streak, "last_kind": last_kind,
                     "best_crop": best[1] if best else None, "best_score": round(best[0], 2) if best else None})
     tot = {"passes": sum(x["passes"] for x in out), "sightings": sum(x["sightings"] for x in out),
            "cybercab": sum(x["cybercab"] for x in out),
-           "waymo": sum(x["waymo"] for x in out), "zoox": sum(x["zoox"] for x in out),
+           "waymo": sum(x["waymo"] for x in out), "zoox": sum(x["zoox"] for x in out), "avride": sum(x["avride"] for x in out),
            "other": sum(x["other"] for x in out), "moving": sum(x["moving"] for x in out),
            "cameras_with_av": sum(1 for x in out if x["passes"]), "cameras": len(out),
            "last_seen": max((x["last_seen"] for x in out if x["last_seen"]), default=None),
@@ -210,7 +213,7 @@ def camera_detail(cam, hours, cutoff, kind="all"):
     rows = sorted(rows, key=lambda r: r[3], reverse=True)[:60]
     conn.conn.close()
     return {"camera": cam, "passes": p[0], "travel": p[4], "heading": heading, "cybercab": p[5].get("cybercab", 0),
-            "waymo": p[5].get("waymo", 0), "zoox": p[5].get("zoox", 0), "other": p[5].get("other", 0),
+            "waymo": p[5].get("waymo", 0), "zoox": p[5].get("zoox", 0), "avride": p[5].get("avride", 0), "other": p[5].get("other", 0),
             "compass": with_compass(p[4], heading), "frame": frame[0] if frame else None, "sightings": [
         {"id": r[0], "time": r[3].isoformat(), "score": round(r[4], 2), "box_w": r[5], "crop": r[6], "label": r[7],
          "travel": r[8], "source": r[9], "facing": r[10], "kind": r[12],
@@ -261,7 +264,7 @@ def crash_rates():
                     "passes": passes, "pass_share": float(pshare) if pshare is not None else None,
                     "ratio": float(ratio) if ratio is not None else None, "lo": lo, "hi": hi,
                     "stopped": st, "injury": inj})
-    order = {"waymo": 0, "zoox": 1, "cybercab": 2, "tesla_model_y": 3}
+    order = {"waymo": 0, "zoox": 1, "avride": 2, "cybercab": 3, "tesla_model_y": 4}
     out.sort(key=lambda r: order.get(r["kind"], 9))
     return {"crash_from": frm.isoformat(), "crash_to": to.isoformat(),
             "pass_from": days[0].isoformat() if days[0] else None, "pass_to": days[1].isoformat() if days[1] else None,
@@ -278,14 +281,14 @@ def set_heading(cam, heading):
     conn.conn.commit(); conn.conn.close()
 
 
-LABELS = ("av", "not_av", "unsure", "waymo", "zoox", "cybercab", "other")
+LABELS = ("av", "not_av", "unsure", "waymo", "zoox", "avride", "cybercab", "other")
 
 
 def set_label(det_id, label):
     """waymo / zoox / cybercab / other store label 'av' plus which one it is; null clears the label."""
     if label not in LABELS + (None,):
         raise ValueError("label must be one of " + ", ".join(LABELS) + " or null")
-    kind = label if label in ("waymo", "zoox", "cybercab", "other") else None
+    kind = label if label in ("waymo", "zoox", "avride", "cybercab", "other") else None
     conn = db()
     conn.q("UPDATE detections SET label=%s, label_kind=%s, label_source=%s, "
            "labeled_at=CASE WHEN %s THEN now() END WHERE id=%s",

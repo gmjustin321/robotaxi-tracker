@@ -9,9 +9,12 @@ and how often they drive on a live map.
 
 ## What it found (Austin, Dec 2026)
 
-- Robotaxis are about **0.7% of the moving vehicles** that central Austin's traffic cameras see (0.4% before Cybercabs were counted properly).
-- **Waymo makes up about half** of robotaxi passes, Tesla's Cybercab about 30% and Zoox under a fifth. (Before the
-  Cybercab scorer was retrained on camera crops on Dec 26, it missed ~9 in 10 Cybercabs: [CYBERCAB_RETRAIN.md](CYBERCAB_RETRAIN.md).)
+- Robotaxis are about **0.7% of the moving vehicles** that central Austin's traffic cameras see over Dec 20–27, and about
+  0.9% in the first full day scored with the Dec 27 models (0.4% before the retrains).
+- **Waymo makes up about half** of robotaxi passes, Tesla's Cybercab about a quarter, Zoox a fifth and Avride about 6%.
+  (Before the Cybercab scorer was retrained on camera crops on Dec 26, it missed ~9 in 10 Cybercabs:
+  [CYBERCAB_RETRAIN.md](CYBERCAB_RETRAIN.md). Before the Dec 27 retrain, about 4 in 10 Waymos and Zoox were counted by
+  day and Avrides were counted as Waymos: [WAYMO_ZOOX_ACCURACY.md](WAYMO_ZOOX_ACCURACY.md).)
 - Detection gets much weaker at night: about two thirds of the vehicles it flags at night are too dark or blurry to judge.
 
 ## How it works
@@ -56,7 +59,8 @@ The company is right 96% of the time. Not measured yet: how many robotaxis the m
 
 NHTSA's self-driving crash reports for Austin, joined with our pass counts (`load_nhtsa.py`, details in
 [CRASH_RATES.md](CRASH_RATES.md)). First comparison, Aug–Oct 2026 crashes against December passes: Waymo is
-involved in crashes somewhat more than its share of passes (1.3×), Cybercabs about in line (0.97×), Zoox far fewer.
+involved in crashes somewhat more than its share of passes (1.26×), Cybercabs (1.16×) and Avride (1.27×, few crashes)
+about in line, Zoox far fewer (0.09×).
 (An earlier "Cybercabs 6×" came from undercounting Cybercabs; see CYBERCAB_RETRAIN.md.) A true
 monthly rate per 1,000 passes starts with NHTSA's Feb 2027 release.
 

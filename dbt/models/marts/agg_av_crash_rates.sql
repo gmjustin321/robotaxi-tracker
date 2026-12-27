@@ -20,7 +20,7 @@ crash_window as (
 passes as (
     select kind, date_trunc('month', local_date)::date as month, count(*) as passes
     from {{ ref('fct_robotaxi_passes') }}
-    where cutoff = {{ var('pass_cutoff') }} and area = 'Austin' and kind in ('waymo', 'zoox', 'cybercab')
+    where cutoff = {{ var('pass_cutoff') }} and area = 'Austin' and kind in ('waymo', 'zoox', 'avride', 'cybercab')
     group by 1, 2
 ),
 coverage as (

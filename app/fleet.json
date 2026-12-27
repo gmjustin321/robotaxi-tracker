@@ -7,7 +7,7 @@
                  "url": "https://builtin.com/articles/what-is-zoox"},
     "cybercab": {"vehicles": 1561, "as_of": "Dec 13, 2026", "note": "Cybercabs registered in Texas (state DMV records); not all are in service in Austin",
                  "url": "https://www.basenor.com/blogs/news/tesla-austin-robotaxi-fleet-hits-2-295-with-335-cybercabs-added"},
-    "other":    {"vehicles": null, "as_of": "Apr 2026", "note": "Avride's Hyundai Ioniq 5s (Claude read AVRIDE on the doors); no Austin count published",
+    "avride":   {"vehicles": null, "as_of": "Apr 2026", "note": "Avride's Hyundai Ioniq 5s (AVRIDE on the doors); no Austin count published, about 200 company-wide",
                  "url": "https://www.autonomousvehicleinternational.com/news/robotaxis/avride-av-fleet-scales-to-200-cars.html"}
   },
   "SF": {

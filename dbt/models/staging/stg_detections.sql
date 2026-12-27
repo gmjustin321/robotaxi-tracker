@@ -11,6 +11,7 @@ select
     av_score,                                               -- sensor-kit robotaxi score (Waymo, Zoox)
     cybercab_score,
     zoox_prob,
+    avride_prob,                                            -- Avride (Hyundai Ioniq 5) vs Waymo / Zoox
     greatest(av_score, coalesce(cybercab_score, 0)) as robotaxi_score,
     label           as human_label,                         -- av / not_av, from the map or labeling page
     label_kind      as human_kind,                          -- waymo / zoox / cybercab / other

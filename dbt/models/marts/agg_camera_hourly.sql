@@ -16,6 +16,7 @@ passes as (
            count(*)                                         as passes,
            count(*) filter (where kind = 'waymo')           as waymo,
            count(*) filter (where kind = 'zoox')            as zoox,
+           count(*) filter (where kind = 'avride')          as avride,
            count(*) filter (where kind = 'cybercab')        as cybercab,
            count(*) filter (where kind = 'other')           as other
     from {{ ref('fct_robotaxi_passes') }}
@@ -33,6 +34,7 @@ select
     coalesce(p.passes, 0)   as passes,
     coalesce(p.waymo, 0)    as waymo,
     coalesce(p.zoox, 0)     as zoox,
+    coalesce(p.avride, 0)   as avride,
     coalesce(p.cybercab, 0) as cybercab,
     coalesce(p.other, 0)    as other
 from traffic t
