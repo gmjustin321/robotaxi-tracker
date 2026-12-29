@@ -1,6 +1,21 @@
 # Public front door for the map. Caddy gets and renews the HTTPS certificate (Let's Encrypt) by itself.
 {$SITE_DOMAIN} {
 	encode gzip
+	# Visit log for docker/visits.py. IPs are cut to their first half before saving
+	# (IPv4 /16, IPv6 /32), so no visitor can be identified. Max ~60 MB on disk.
+	log {
+		output file /data/logs/access.log {
+			roll_size 10MiB
+			roll_keep 5
+			roll_uncompressed
+		}
+		format filter {
+			request>remote_ip ip_mask 16 32
+			request>client_ip ip_mask 16 32
+			request>headers>Cookie delete
+			request>headers>Authorization delete
+		}
+	}
 	header {
 		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options nosniff

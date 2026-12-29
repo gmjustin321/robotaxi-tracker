@@ -105,3 +105,16 @@ How it's protected:
   generic errors, and photos limited to robotaxi sightings and camera snapshots (ordinary-car crops stay private).
 
 To take it offline again: remove `COMPOSE_PROFILES=public` from `.env`, then `docker compose stop caddy`.
+
+## Visits to the public map
+
+Caddy keeps an access log at `/data/logs/access.log` inside its container (5 x 10 MB, oldest dropped).
+Visitor IPs are cut to their first half before saving (IPv4 /16, IPv6 /32) and cookies are never logged,
+so no one can be identified. For daily page views, visitors, map API calls and bot hits:
+
+```bash
+cd ~/camprobe && bash docker/visits.sh
+```
+
+A "visitor" is a masked IP plus browser, so people on the same network may count as one.
+Bots, crawlers and scripts (curl, python and similar) are counted separately. Logging started Dec 29, 2026.
