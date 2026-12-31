@@ -5,7 +5,7 @@ and how often they drive on a live map.
 
 **Live map: https://robotaxi-austin-pings.duckdns.org**
 
-![The live map: robotaxi passes per Austin traffic camera, a company leaderboard and a "Waymo spotted!" bubble](docs/map.jpg)
+![The live map: robotaxi passes per Austin traffic camera, a table by company and "Robotaxi spotted!" bubbles](docs/map.jpg)
 
 ## What it found (Austin, Dec 2026)
 
